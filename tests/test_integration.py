@@ -91,8 +91,8 @@ async def test_setup_rejects_wrong_entities_units_and_accepts_unavailable(env):
     env.report("sensor.humidity", "80", {"unit_of_measurement": "ppm"})
     env.report("sensor.wind", "10", {"unit_of_measurement": "bananas"})
     errors = validate_sources(env.hass, {"temperature_entity": "sensor.outdoor",
-              "humidity_entity": "sensor.humidity", "wind_entity": "sensor.wind", "light_entity": "sensor.outdoor"})
-    assert set(errors) == {"humidity_entity", "wind_entity", "light_entity"}
+              "humidity_entity": "sensor.humidity", "wind_entity": "sensor.wind"})
+    assert set(errors) == {"humidity_entity", "wind_entity"}
 
 
 @pytest.mark.parametrize("change,error", [
@@ -212,6 +212,11 @@ async def test_dispatch_cannot_turn_on_outside_window(env, hour, elevation):
 
 async def test_dispatch_rereads_input_changes_and_cutoff(env):
     c = await coordinator(env)
+    await env.hass.async_block_till_done()
+    # Test dispatch-time guards, not unrelated scheduled evaluation.
+    for unsub in c.unsubs:
+        unsub()
+    c.unsubs.clear()
     c.enabled = c.low = True
     env.report("sensor.outdoor", "90", {"unit_of_measurement": "°F"})
     await c._async_control("light.test_porch", True)
@@ -339,7 +344,7 @@ async def test_observation_buttons_real_entity_services(env):
     assert env.calls == []  # Observations do not enable control.
 
 
-async def test_reconfigure_resets_history_and_control_without_old_target_command(env):
+async def test_weather_reconfigure_resets_history_without_changing_old_light(env):
     inputs(env)
     entry = make_entry()
     await env.hass.config_entries.async_add(entry)
@@ -355,12 +360,12 @@ async def test_reconfigure_resets_history_and_control_without_old_target_command
     flow = InsectConfigFlow()
     flow.hass = env.hass
     flow.context = {"entry_id": entry.entry_id, "source": "reconfigure"}
-    result = await flow.async_step_reconfigure({"temperature_entity": "sensor.other_temperature",
-                                               "light_entity": "switch.test_other"})
+    result = await flow.async_step_reconfigure({"temperature_entity": "sensor.other_temperature"})
     await env.hass.async_block_till_done()
     assert result["type"] == "abort" and result["reason"] == "reconfigure_successful"
     assert not entry.runtime_data.enabled and entry.runtime_data.observations == []
     assert len(entry.runtime_data.history.samples) <= 1
+    assert entry.runtime_data.light_targets == ("light.test_porch",)
     assert env.calls == []
 
 
@@ -496,3 +501,117 @@ def test_solar_forecast_matches_setting_not_rising_and_uses_configured_angle():
     assert elevation(observer, b - timedelta(minutes=3)) > -10
     assert dusk_at_angle(datetime(2026, 6, 21).date(), ZoneInfo("Europe/Oslo"),
                          78.2, 15.6, 0, -6) is None
+
+
+async def test_real_options_flow_changes_targets_without_reset_or_implicit_takeover(env):
+    from homeassistant.core import callback
+
+    inputs(env)
+    env.report("switch.path_lights", "off")
+    env.report("light.deck", "off")
+    entry = make_entry()
+    await env.hass.config_entries.async_add(entry)
+    await env.hass.async_block_till_done()
+    @callback
+    def capture_switch(call):
+        target = call.data["entity_id"]
+        env.calls.append((call.domain, call.service, target, env.clock.now))
+        env.report(target, "on" if call.service == "turn_on" else "off")
+
+    # Loading HA's switch platform installs its real services over the fixture's
+    # early mocks. Capture this test's synthetic target after platform setup.
+    for action in ("turn_on", "turn_off"):
+        env.hass.services.async_register("switch", action, capture_switch)
+    original = entry.runtime_data
+    anchor = [env.clock.now.timestamp() - 3600, 4]
+    original.history = TemperatureHistory([anchor])
+    await original.async_observe(True)
+    await original.async_set_enabled(True)
+    await env.hass.async_block_till_done()
+    assert env.hass.states.get("light.test_porch").state == "on"
+    env.calls.clear()
+
+    manager = env.hass.config_entries.options
+    opened = await manager.async_init(entry.entry_id)
+    assert opened["type"] == "form"
+    suggested = opened["data_schema"]({})
+    assert suggested["light_targets"] == ["light.test_porch"]
+    saved = await manager.async_configure(opened["flow_id"], {
+        **entry.options, "light_targets": ["switch.path_lights", "light.deck", "light.deck"],
+    })
+    assert saved["type"] == "create_entry"
+    await env.hass.async_block_till_done()
+    c = entry.runtime_data
+    assert c is not original and c.light_targets == ("switch.path_lights", "light.deck")
+    assert anchor in c.history.samples and len(c.observations) == 1
+    assert not c.enabled and env.calls == []
+    assert env.hass.states.get("light.test_porch").state == "on"
+    assert env.hass.states.get("binary_sensor.insect_activity_lighting_permitted").state == "on"
+
+    await c.async_set_enabled(True)
+    await env.hass.async_block_till_done()
+    assert {call[:3] for call in env.calls} == {
+        ("switch", "turn_on", "switch.path_lights"), ("light", "turn_on", "light.deck"),
+    }
+    env.calls.clear()
+    env.clock.now = datetime(2026, 12, 6, 4, 0, tzinfo=timezone.utc)
+    inputs(env, light_state="on")
+    await c.async_tick()
+    assert {call[:3] for call in env.calls} == {
+        ("switch", "turn_off", "switch.path_lights"), ("light", "turn_off", "light.deck"),
+    }
+    assert env.hass.states.get("binary_sensor.insect_activity_lighting_permitted").state == "off"
+    env.calls.clear()
+    opened = await manager.async_init(entry.entry_id)
+    await manager.async_configure(opened["flow_id"], {**entry.options, "light_targets": []})
+    await env.hass.async_block_till_done()
+    assert entry.runtime_data.light_targets == ()
+    assert anchor in entry.runtime_data.history.samples
+    assert not entry.runtime_data.enabled and env.calls == []
+
+
+async def test_target_unavailable_does_not_block_other_targets(env):
+    inputs(env, light_state="unavailable")
+    env.report("switch.path_lights", "off")
+    c = InsectCoordinator(env.hass, make_entry(options={
+        "light_targets": ["light.test_porch", "switch.path_lights"],
+    }))
+    await c.async_initialize()
+    await c.async_set_enabled(True)
+    await env.hass.async_block_till_done()
+    assert env.calls[-1][:3] == ("switch", "turn_on", "switch.path_lights")
+    assert "light.test_porch:" in c.data["control_error"]
+    assert c.data["permitted"]
+    await c.async_shutdown()
+
+
+async def test_options_reject_nonlights_and_own_control_switch(env):
+    inputs(env)
+    entry = make_entry()
+    await env.hass.config_entries.async_add(entry)
+    await env.hass.async_block_till_done()
+    manager = env.hass.config_entries.options
+    opened = await manager.async_init(entry.entry_id)
+    own = next(e.entity_id for e in entity_registry.async_get(env.hass).entities.values()
+               if e.unique_id == f"{entry.entry_id}_automatic_lighting")
+    errors = await manager.async_configure(opened["flow_id"],
+                                           {**entry.options, "light_targets": [own]})
+    assert errors["errors"] == {"light_targets": "invalid_lighting_target"}
+    assert not entry.runtime_data.enabled and env.calls == []
+
+
+async def test_legacy_target_consent_survives_upgrade(env):
+    from homeassistant.helpers.storage import Store
+    from custom_components.insect_activity.const import STORAGE_VERSION
+    inputs(env)
+    entry = make_entry()
+    anchor = [env.clock.now.timestamp() - 3600, 4]
+    await Store(env.hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}").async_save({
+        "enabled": True, "samples": [anchor], "observations": [{"bugs": True}],
+    })
+    c = InsectCoordinator(env.hass, entry)
+    await c.async_initialize()
+    assert c.enabled and c.light_targets == ("light.test_porch",)
+    assert anchor in c.history.samples and len(c.observations) == 1
+    assert env.calls[-1][:3] == ("light", "turn_on", "light.test_porch")
+    await c.async_shutdown()

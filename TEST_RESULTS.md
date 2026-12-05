@@ -1,5 +1,10 @@
 # Exact validation results — Insect Activity 0.1.0
 
+## v0.1.4 multi-target control
+
+114 tests passed on each of Home Assistant Core 2026.11.3 and 2026.12.0, using disposable fixtures and captured service calls. Tests exercised the actual Configure flow, preserving stored observations and weather history, separate light and switch service dispatch, continued Lighting permitted updates with control off, unavailable targets, and existing single-target opt-in on upgrade. No live lights were used.
+
+
 ## v0.1.3 scheduling and dusk display
 
 110 tests passed on each of Home Assistant Core 2026.11.3 and 2026.12.0 in disposable fixtures. Coverage includes late-evening and midnight cutoffs, overnight shutoff, the repeated fall-back hour, the live options flow schema, and the new timestamp entity's solar angle and local-date rollover. No physical lights or live Home Assistant installs were used in these tests.

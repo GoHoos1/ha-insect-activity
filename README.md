@@ -2,9 +2,9 @@
 
 <img src="custom_components/insect_activity/brand/icon.png" width="88" alt="Night Watch moth and crescent moon">
 
-A local custom integration that estimates flying-insect activity near outdoor lights and can control a dedicated exterior light from dusk until a configurable cutoff (11 PM by default). This is an experimental heuristic, not a measured insect count or probability.
+A local custom integration that estimates flying-insect activity near outdoor lights and can control one or more dedicated exterior lights or switches from dusk until a configurable cutoff (11 PM by default). This is an experimental heuristic, not a measured insect count or probability.
 
-**Current release: 0.1.3.** Select your own weather entities in setup. Automatic lighting is disabled by default.
+**Current release: 0.1.4.** Select your own weather entities in setup. Automatic lighting is disabled by default.
 
 ## Install through Home Assistant Marketplace (2026.11 and later)
 
@@ -27,9 +27,9 @@ A local custom integration that estimates flying-insect activity near outdoor li
 1. Make a Home Assistant backup. Read [SETUP.md](SETUP.md) for the configuration and [ROLLBACK.md](ROLLBACK.md) for removal.
 2. Extract the download. Copy **only** `custom_components/insect_activity` into the `custom_components` directory under your HA configuration directory, usually `/config`. The result must be `/config/custom_components/insect_activity/manifest.json`, not a second nested `custom_components` folder.
 3. Restart Home Assistant. In **Settings → Devices & services → Add integration**, search for **Insect Activity**. Refresh the browser if it does not appear.
-4. Select an existing outdoor temperature sensor or weather entity. Optionally select humidity, wind, a raining binary sensor, and one dedicated light or switch. No placeholder entity IDs need editing in the integration.
+4. Select an existing outdoor temperature sensor or weather entity. Optionally select humidity, wind, and a raining binary sensor. No placeholder entity IDs need editing in the integration.
 5. Leave **Automatic lighting** off while checking the entities. It defaults off on first installation. It is the switch created by this integration, not your physical light switch.
-6. Review **Configure** for the threshold, sensitivity, input freshness and schedule. Then enable **Automatic lighting** if you want the integration to manage the selected light.
+6. Open **Configure → Outdoor lights and switches** to select zero or more targets, and review the schedule and thresholds. Then enable **Automatic lighting** on the integration’s device page only if you want the integration to manage those targets.
 
 Use HA 2025.3 or newer as the intended API baseline. See [TEST_RESULTS.md](TEST_RESULTS.md) for the exact version actually exercised and remaining limits. Check compatibility on a test instance before upgrades.
 
@@ -56,7 +56,9 @@ The integration collects its own history after installation; it does **not** sil
 
 ## What enabling control means
 
-The selected target should be dedicated to this controller. While **Automatic lighting** is enabled, manual changes can be reversed at the next event or one-minute evaluation. It turns the target off outside the schedule or when required data fails. The cutoff can be any local clock time. Midnight through noon is treated as the next day’s cutoff (for example, 1:30 AM lets the evening window continue past midnight). The solar-elevation guard still blocks lighting when it is too bright, including startup recovery. A source or target change resets history and disables control until you enable it again.
+Use only lights or switches dedicated to this controller. Do not let the built-in controller and a separate automation manage the same target. While **Automatic lighting** is enabled, manual changes can be reversed at the next event or one-minute evaluation. It turns selected targets off outside the schedule or when required data fails. The cutoff can be any local clock time. Midnight through noon is treated as the next day’s cutoff (for example, 1:30 AM lets the evening window continue past midnight). The solar-elevation guard still blocks lighting when it is too bright, including startup recovery. Changing the target list preserves weather history and observations, and pauses built-in control until you enable it again. Removed lights keep their last physical state. Changing weather sources through **Reconfigure** still resets their history and disables built-in control.
+
+**Lighting permitted** works even when no targets are selected or built-in control is off. You can use it in a Home Assistant automation for other lights on the same installation, or for all lights with the built-in switch off.
 
 Switching **Automatic lighting** off releases control and leaves the physical light as it is. Integration unload, removal, or a stopped HA process likewise cannot guarantee a future 11 PM off command. Switch the light off yourself before disabling/removing, or use a device-side timer if you need an off command while HA is offline.
 

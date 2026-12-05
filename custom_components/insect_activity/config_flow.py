@@ -15,6 +15,7 @@ from homeassistant.helpers import selector
 
 from .const import DEFAULTS, DOMAIN, NAME
 from .model import temperature_c, wind_mps
+from .targets import TARGET_DOMAINS, TARGETS_OPTION, configured_targets, own_switch_id, valid_target_id
 
 
 def source_schema(current=None):
@@ -25,7 +26,6 @@ def source_schema(current=None):
         ("humidity_entity", ["sensor"]),
         ("wind_entity", ["sensor"]),
         ("rain_entity", ["binary_sensor"]),
-        ("light_entity", ["light", "switch"]),
     ):
         marker = vol.Required if key == "temperature_entity" else vol.Optional
         kwargs = {"default": current[key]} if current.get(key) else {}
@@ -37,8 +37,7 @@ def source_schema(current=None):
 def validate_sources(hass, data):
     errors = {}
     domains = {"temperature_entity": ("sensor", "weather"), "humidity_entity": ("sensor",),
-               "wind_entity": ("sensor",), "rain_entity": ("binary_sensor",),
-               "light_entity": ("light", "switch")}
+               "wind_entity": ("sensor",), "rain_entity": ("binary_sensor",)}
     for key, allowed in domains.items():
         entity_id = data.get(key)
         if not entity_id:
@@ -77,6 +76,8 @@ def tuning_schema(current=None):
     schema[vol.Required("off_time", default=current["off_time"])] = selector.TimeSelector()
     schema[vol.Required("climate", default=current["climate"])] = selector.SelectSelector(
         selector.SelectSelectorConfig(options=["auto", "temperate", "tropical"]))
+    schema[vol.Required(TARGETS_OPTION, default=list(current.get(TARGETS_OPTION, [])))] = selector.EntitySelector(
+        selector.EntitySelectorConfig(domain=list(TARGET_DOMAINS), multiple=True))
     return vol.Schema(schema)
 
 
@@ -120,8 +121,13 @@ class InsectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             errors = validate_sources(self.hass, user_input)
             if not errors:
-                # Source or target changes require a fresh explicit control opt-in.
-                # Also discard history collected from the old source.
+                # Keep the legacy target until it is explicitly replaced in Configure.
+                # Only changes to weather inputs clear observations/history.
+                data = {key: value for key, value in user_input.items() if key != "light_entity"}
+                if "light_entity" in entry.data:
+                    data["light_entity"] = entry.data["light_entity"]
+                if data == entry.data:
+                    return self.async_abort(reason="sources_unchanged")
                 coordinator = getattr(entry, "runtime_data", None)
                 if coordinator is not None:
                     await coordinator.async_set_enabled(False)
@@ -130,7 +136,7 @@ class InsectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 from .const import STORAGE_VERSION
                 await Store(self.hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}").async_remove()
                 # Replace, rather than merge, so cleared optional entity pickers stay cleared.
-                self.hass.config_entries.async_update_entry(entry, data=user_input)
+                self.hass.config_entries.async_update_entry(entry, data=data)
                 await self.hass.config_entries.async_reload(entry.entry_id)
                 return self.async_abort(reason="reconfigure_successful")
         return self.async_show_form(step_id="reconfigure",
@@ -146,12 +152,25 @@ class InsectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 class InsectOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
         errors = {}
+        current = {**self.config_entry.options, TARGETS_OPTION: list(configured_targets(self.config_entry))}
         if user_input is not None:
             errors = validate_tuning(user_input)
+            targets = user_input.get(TARGETS_OPTION, current[TARGETS_OPTION])
+            own_switch = own_switch_id(self.hass, self.config_entry)
+            if not isinstance(targets, list) or any(
+                not valid_target_id(value) or value == own_switch or
+                (value not in current[TARGETS_OPTION] and self.hass.states.get(value) is None)
+                for value in targets
+            ):
+                errors[TARGETS_OPTION] = "invalid_lighting_target"
             if not errors:
                 # Normalize the TimeSelector value for the runtime scheduler.
-                user_input = {**user_input, "off_time": time.fromisoformat(user_input["off_time"]).replace(microsecond=0).isoformat()}
+                user_input = {
+                    **user_input,
+                    "off_time": time.fromisoformat(user_input["off_time"]).replace(microsecond=0).isoformat(),
+                    TARGETS_OPTION: list(dict.fromkeys(targets)),
+                }
                 return self.async_create_entry(title="", data=user_input)
         return self.async_show_form(step_id="init", data_schema=tuning_schema(
-            user_input if user_input is not None else self.config_entry.options), errors=errors)
+            {**current, **(user_input or {})}), errors=errors)
 

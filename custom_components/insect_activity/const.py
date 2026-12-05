@@ -2,7 +2,7 @@
 
 DOMAIN = "insect_activity"
 NAME = "Insect Activity"
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 PLATFORMS = ["sensor", "binary_sensor", "switch", "button"]
 DEFAULTS = {
     "threshold": 25.0,

@@ -60,6 +60,7 @@ class InsectSensor(InsectEntity, SensorEntity):
         if self.key == "dusk_today":
             return {"dusk_elevation_degrees": self.coordinator.settings["dusk_elevation"]}
         if self.key == "control_status":
-            return {"error": self.coordinator.data.get("control_error")}
+            return {"error": self.coordinator.data.get("control_error"),
+                    "targets": self.coordinator.data.get("light_targets", [])}
         return None
 

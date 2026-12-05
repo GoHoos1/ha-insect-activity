@@ -19,6 +19,7 @@ from homeassistant.util import dt as dt_util
 from .const import DEFAULTS, DOMAIN, STORAGE_VERSION
 from .model import TemperatureHistory, estimate, low_activity, numeric, schedule_open, temperature_c, wind_mps
 from .solar import dusk_at_angle
+from .targets import configured_targets, legacy_targets, own_switch_id
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -28,6 +29,7 @@ class InsectCoordinator(DataUpdateCoordinator):
         super().__init__(hass, _LOGGER, name=DOMAIN, config_entry=entry)
         self.entry = entry
         self.settings = {**DEFAULTS, **entry.options}
+        self.light_targets = configured_targets(entry)
         self.store = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
         self.history = TemperatureHistory()
         self.enabled = False
@@ -45,14 +47,25 @@ class InsectCoordinator(DataUpdateCoordinator):
 
     def _payload(self):
         return {"samples": self.history.samples, "enabled": self.enabled,
+                "light_targets": list(self.light_targets),
                 "observations": self.observations[-100:]}
 
     async def async_initialize(self):
         stored = await self.store.async_load() or {}
         self.history = TemperatureHistory(stored.get("samples"))
-        self.enabled = stored.get("enabled") is True
+        # Consent is scoped to the exact set of targets. Legacy single-target
+        # installations keep their previous opt-in if the target is unchanged.
+        consent_targets = stored.get("light_targets", legacy_targets(self.entry))
+        if not isinstance(consent_targets, (list, tuple)) or not all(
+            isinstance(target, str) for target in consent_targets
+        ):
+            consent_targets = ()
+        self.enabled = (stored.get("enabled") is True
+                        and set(consent_targets) == set(self.light_targets))
         self.observations = stored.get("observations", [])[-100:]
-        watched = {v for k, v in self.entry.data.items() if k.endswith("_entity") and v}
+        watched = {v for k, v in self.entry.data.items()
+                   if k.endswith("_entity") and k != "light_entity" and v}
+        watched.update(self.light_targets)
         watched.add("sun.sun")
         self.unsubs.append(async_track_state_change_event(self.hass, watched, self._async_changed))
         self.unsubs.append(async_track_time_interval(self.hass, self.async_tick, timedelta(minutes=1)))
@@ -140,12 +153,21 @@ class InsectCoordinator(DataUpdateCoordinator):
                 config.elevation, self.settings["dusk_elevation"],
             )
             permitted = window and self.low and temp is not None
-            light = self.entry.data.get("light_entity")
-            status = ("monitoring_only" if not self.enabled else "no_light_selected" if not light else
+            status = ("monitoring_only" if not self.enabled else "no_light_selected" if not self.light_targets else
                       "outside_schedule" if not window else "temperature_unavailable" if temp is None else
                       "light_allowed" if permitted else "insects_or_settling")
-            if self.enabled and light and self.hass.state is CoreState.running:
-                await self._async_control(light, permitted)
+            errors = []
+            if self.enabled and self.hass.state is CoreState.running:
+                own_switch = (own_switch_id(self.hass, self.entry)
+                              if any(target.startswith("switch.") for target in self.light_targets) else None)
+                for target in self.light_targets:
+                    if target == own_switch:
+                        errors.append(f"{target}: cannot control the integration's own switch")
+                        continue
+                    error = await self._async_control(target, permitted)
+                    if error:
+                        errors.append(f"{target}: {error}")
+            self.control_error = "; ".join(errors) or None
             self.async_set_updated_data({
                 "index": score, "level": result.level if result else None,
                 "confidence": result.confidence if result else "unavailable",
@@ -159,6 +181,7 @@ class InsectCoordinator(DataUpdateCoordinator):
                 "freeze_age_days": stats.freeze_age_days,
                 "low": self.low, "window": window, "permitted": permitted, "dusk_today": dusk_today,
                 "control_status": status, "control_error": self.control_error,
+                "light_targets": list(self.light_targets),
                 "last_observation": self.observations[-1] if self.observations else None,
             })
             if changed and stamp - self.last_save >= 300:
@@ -185,19 +208,16 @@ class InsectCoordinator(DataUpdateCoordinator):
                        )
         state = self.hass.states.get(entity_id)
         if state is None or state.state not in ("on", "off"):
-            self.control_error = "Selected light is unavailable"
-            return
+            return "Selected target is unavailable"
         desired = "on" if turn_on else "off"
         if state.state == desired:
-            self.control_error = None
             return
         try:
             await self.hass.services.async_call(entity_id.split(".")[0], f"turn_{desired}",
                                                 {"entity_id": entity_id}, blocking=True)
-            self.control_error = None
         except (HomeAssistantError, TimeoutError) as err:
-            self.control_error = str(err)
-            _LOGGER.warning("Cannot control insect activity light: %s", err)
+            _LOGGER.warning("Cannot control insect activity target %s: %s", entity_id, err)
+            return str(err) or type(err).__name__
 
     async def async_set_enabled(self, enabled):
         async with self.lock:

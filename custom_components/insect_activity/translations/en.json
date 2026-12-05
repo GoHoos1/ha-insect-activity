@@ -4,31 +4,28 @@
     "step": {
       "user": {
         "title": "Insect activity and outdoor lighting",
-        "description": "Select existing outdoor sensors. A weather entity can provide temperature, humidity, wind and rain condition. Optional dedicated sensors override those weather attributes. Lighting starts in monitoring-only mode.",
+        "description": "Select existing outdoor sensors. A weather entity can provide temperature, humidity, wind and rain condition. Optional dedicated sensors override those weather attributes. Lighting starts in monitoring-only mode. To control lights, add them later in Configure.",
         "data": {
           "temperature_entity": "Outdoor temperature sensor or weather entity",
           "humidity_entity": "Outdoor humidity sensor (optional)",
           "wind_entity": "Wind speed sensor (optional)",
-          "rain_entity": "Raining binary sensor (optional)",
-          "light_entity": "Dedicated outdoor light or switch (optional)"
+          "rain_entity": "Raining binary sensor (optional)"
         },
         "data_description": {
           "temperature_entity": "Requires explicit Celsius, Fahrenheit or Kelvin units.",
           "humidity_entity": "Relative humidity in percent.",
           "wind_entity": "Speed with a recognized unit such as m/s, km/h or mph.",
-          "rain_entity": "On means it is raining now; accumulated rainfall is not used.",
-          "light_entity": "Enabling Automatic lighting will manage this target, including overriding manual changes."
+          "rain_entity": "On means it is raining now; accumulated rainfall is not used."
         }
       },
       "reconfigure": {
-        "title": "Change weather sensors or light",
-        "description": "Saving resets weather history and disables Automatic lighting. Review the new entities before enabling control again. Clear optional fields to remove overrides.",
+        "title": "Change weather sensors",
+        "description": "Changing weather sources clears their old history and observations and disables Automatic lighting. To change lights without resetting history, use Configure.",
         "data": {
           "temperature_entity": "Outdoor temperature sensor or weather entity",
           "humidity_entity": "Outdoor humidity sensor (optional)",
           "wind_entity": "Wind speed sensor (optional)",
-          "rain_entity": "Raining binary sensor (optional)",
-          "light_entity": "Dedicated outdoor light or switch (optional)"
+          "rain_entity": "Raining binary sensor (optional)"
         }
       }
     },
@@ -40,7 +37,8 @@
     },
     "abort": {
       "already_configured": "Insect Activity is already configured.",
-      "reconfigure_successful": "Sources updated. History reset and automatic lighting disabled."
+      "reconfigure_successful": "Sources updated. History reset and automatic lighting disabled.",
+      "sources_unchanged": "Weather sources were unchanged. History and lighting settings were kept."
     }
   },
   "options": {
@@ -49,6 +47,7 @@
         "title": "Tune the activity model and lighting",
         "description": "The score is an experimental heuristic, not a probability. Higher sensitivity keeps the light off more often. Dusk defaults to the end of civil twilight. Changes reload the integration and restart its low-activity settling period.",
         "data": {
+          "light_targets": "Outdoor lights and switches",
           "threshold": "Allow light at or below this score",
           "hysteresis": "Extra score before revoking permission",
           "sensitivity": "Activity sensitivity multiplier",
@@ -59,6 +58,7 @@
           "climate": "Climate baseline"
         },
         "data_description": {
+          "light_targets": "Optional. Changing this list keeps weather history and observations, but turns Automatic lighting off until you enable it again. Removed targets keep their last physical state.",
           "threshold": "Default 25 on a 0 to 100 activity scale.",
           "hysteresis": "Default 10: permission revokes at 35. Threshold plus hysteresis must be at most 100.",
           "sensitivity": "Default 1; 1.2 increases estimated activity by 20 percent.",
@@ -73,7 +73,8 @@
     "error": {
       "invalid_off_time": "Choose a valid local time.",
       "threshold_sum": "Threshold plus hysteresis must be at most 100.",
-      "invalid_setting": "Choose a finite value within the allowed range."
+      "invalid_setting": "Choose a finite value within the allowed range.",
+      "invalid_lighting_target": "Choose existing light or switch entities, not this integration’s own Automatic lighting switch."
     }
   }
 }
