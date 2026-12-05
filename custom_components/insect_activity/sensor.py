@@ -6,15 +6,15 @@ from homeassistant.const import UnitOfTemperature
 from .entity import InsectEntity
 
 SENSORS = (
-    ("index", "Index", "mdi:bug"),
-    ("level", "Level", "mdi:bug-outline"),
-    ("confidence", "History status", "mdi:database-clock"),
+    ("index", "Index", "mdi:moon-waning-crescent"),
+    ("level", "Level", "mdi:gauge"),
+    ("confidence", "History status", "mdi:weather-night-partly-cloudy"),
     ("mean7", "Temperature 7 day mean", "mdi:thermometer"),
     ("mean14", "Temperature 14 day mean", "mdi:thermometer"),
-    ("coverage7", "History coverage 7 days", "mdi:database-check"),
-    ("coverage14", "History coverage 14 days", "mdi:database-check"),
+    ("coverage7", "History coverage 7 days", "mdi:calendar-week"),
+    ("coverage14", "History coverage 14 days", "mdi:calendar-range"),
     ("warm_hours7", "Warm hours 7 days", "mdi:sun-thermometer"),
-    ("control_status", "Lighting status", "mdi:lightbulb-auto"),
+    ("control_status", "Lighting status", "mdi:lightbulb-on-outline"),
 )
 
 

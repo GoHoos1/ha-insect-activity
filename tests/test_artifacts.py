@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import re
+import struct
 
 import yaml
 
@@ -24,6 +25,7 @@ def test_all_json_and_yaml_parse():
     assert manifest["domain"] == "insect_activity"
     assert re.fullmatch(r"\d+\.\d+\.\d+", manifest["version"])
     assert manifest["integration_type"] == "service"
+    assert f'VERSION = "{manifest["version"]}"' in (component / "const.py").read_text()
     assert sorted(p.name for p in (ROOT / "custom_components").iterdir() if p.is_dir()
                   and p.name != "__pycache__") == ["insect_activity"]
 
@@ -43,3 +45,11 @@ async def test_test_target_passes_ha_template_validation(env):
     result = await async_validate_config(env.hass, config)
     assert result["template"]
 
+
+def test_night_watch_brand_png_sizes():
+    brand = ROOT / "custom_components" / "insect_activity" / "brand"
+    for name, size in (("icon.png", 128), ("icon@2x.png", 256)):
+        png = (brand / name).read_bytes()
+        assert png[:8] == b"\x89PNG\r\n\x1a\n"
+        assert png[12:16] == b"IHDR"
+        assert struct.unpack(">II", png[16:24]) == (size, size)

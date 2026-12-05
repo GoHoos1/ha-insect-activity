@@ -13,15 +13,24 @@ cards:
   - type: entities
     title: Insect-aware lighting
     entities:
-      - sensor.YOUR_INSECT_ACTIVITY_LEVEL
-      - sensor.YOUR_INSECT_ACTIVITY_HISTORY_STATUS
-      - sensor.YOUR_INSECT_ACTIVITY_HISTORY_COVERAGE_14_DAYS
-      - binary_sensor.YOUR_INSECT_ACTIVITY_LIGHTING_WINDOW
-      - binary_sensor.YOUR_INSECT_ACTIVITY_LIGHTING_PERMITTED
-      - sensor.YOUR_INSECT_ACTIVITY_LIGHTING_STATUS
-      - switch.YOUR_INSECT_ACTIVITY_AUTOMATIC_LIGHTING
-      - button.YOUR_INSECT_ACTIVITY_BUGS_OBSERVED
-      - button.YOUR_INSECT_ACTIVITY_NO_BUGS_OBSERVED
+      - entity: sensor.YOUR_INSECT_ACTIVITY_LEVEL
+        icon: mdi:gauge
+      - entity: sensor.YOUR_INSECT_ACTIVITY_HISTORY_STATUS
+        icon: mdi:weather-night-partly-cloudy
+      - entity: sensor.YOUR_INSECT_ACTIVITY_HISTORY_COVERAGE_14_DAYS
+        icon: mdi:calendar-range
+      - entity: binary_sensor.YOUR_INSECT_ACTIVITY_LIGHTING_WINDOW
+        icon: mdi:theme-light-dark
+      - entity: binary_sensor.YOUR_INSECT_ACTIVITY_LIGHTING_PERMITTED
+        icon: mdi:lightbulb-check-outline
+      - entity: sensor.YOUR_INSECT_ACTIVITY_LIGHTING_STATUS
+        icon: mdi:lightbulb-on-outline
+      - entity: switch.YOUR_INSECT_ACTIVITY_AUTOMATIC_LIGHTING
+        icon: mdi:lightbulb-auto
+      - entity: button.YOUR_INSECT_ACTIVITY_BUGS_OBSERVED
+        icon: mdi:bug-check-outline
+      - entity: button.YOUR_INSECT_ACTIVITY_NO_BUGS_OBSERVED
+        icon: mdi:bug-stop-outline
   - type: history-graph
     title: Recent activity estimate
     hours_to_show: 72
