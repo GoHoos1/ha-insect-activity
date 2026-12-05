@@ -1,0 +1,43 @@
+"""Parse deliverables and run Home Assistant's configuration validators."""
+
+import json
+from pathlib import Path
+import re
+
+import yaml
+
+ROOT = Path(__file__).parents[1]
+
+
+def test_all_json_and_yaml_parse():
+    json_files = list(ROOT.rglob("*.json"))
+    yaml_files = list(ROOT.rglob("*.yaml"))
+    assert len(json_files) == 4 and len(yaml_files) == 4
+    for path in json_files:
+        assert isinstance(json.loads(path.read_text(encoding="utf-8")), dict)
+    for path in yaml_files:
+        assert isinstance(yaml.safe_load(path.read_text(encoding="utf-8")), dict)
+    component = ROOT / "custom_components" / "insect_activity"
+    assert json.loads((component / "strings.json").read_text()) == json.loads(
+        (component / "translations" / "en.json").read_text())
+    manifest = json.loads((component / "manifest.json").read_text())
+    assert manifest["domain"] == "insect_activity" and manifest["version"] == "0.1.0"
+    assert sorted(p.name for p in (ROOT / "custom_components").iterdir() if p.is_dir()
+                  and p.name != "__pycache__") == ["insect_activity"]
+
+
+async def test_optional_automation_passes_ha_validation(env):
+    from homeassistant.components.automation.config import async_validate_config_item
+    text = (ROOT / "examples" / "automation.yaml").read_text(encoding="utf-8")
+    # Substitute explicit placeholders only in memory, never a user's config.
+    text = re.sub(r"YOUR_[A-Z_]+", lambda match: match[0].lower(), text)
+    result = await async_validate_config_item(env.hass, "automation", yaml.safe_load(text))
+    assert result is not None
+
+
+async def test_test_target_passes_ha_template_validation(env):
+    from homeassistant.components.template.config import async_validate_config
+    config = yaml.safe_load((ROOT / "examples" / "test_target.yaml").read_text())
+    result = await async_validate_config(env.hass, config)
+    assert result["template"]
+

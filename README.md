@@ -1,2 +1,54 @@
-# ha-insect-activity
-Home Assistant integration that estimates outdoor inect activity and optionally manages dusk-to-evening lighting.
+# Insect Activity for Home Assistant
+
+A local custom integration that estimates flying-insect activity near outdoor lights and can control a dedicated exterior light from dusk until 11 PM. This is an experimental heuristic, not a measured insect count or probability.
+
+**Version 0.1.0.** Select your own weather entities in setup. Automatic lighting is disabled by default.
+
+## Install with HACS
+
+1. Back up Home Assistant.
+2. Open **HACS → ⋮ → Custom repositories**, paste `https://github.com/GoHoos1/ha-insect-activity`, select **Integration**, and add it.
+3. Open **Insect Activity** in HACS, download the release, and restart Home Assistant.
+4. Under **Settings → Devices & services → Add integration**, choose **Insect Activity**. Select your temperature source and verify the sensors. Leave **Automatic lighting** off until you want it to control a specific light.
+
+## Manual install
+
+1. Make a Home Assistant backup. Read [SETUP.md](SETUP.md) for the configuration and [ROLLBACK.md](ROLLBACK.md) for removal.
+2. Extract the download. Copy **only** `custom_components/insect_activity` into the `custom_components` directory under your HA configuration directory, usually `/config`. The result must be `/config/custom_components/insect_activity/manifest.json`, not a second nested `custom_components` folder.
+3. Restart Home Assistant. In **Settings → Devices & services → Add integration**, search for **Insect Activity**. Refresh the browser if it does not appear.
+4. Select an existing outdoor temperature sensor or weather entity. Optionally select humidity, wind, a raining binary sensor, and one dedicated light or switch. No placeholder entity IDs need editing in the integration.
+5. Leave **Automatic lighting** off while checking the entities. It defaults off on first installation. It is the switch created by this integration, not your physical light switch.
+6. Review **Configure** for the threshold, sensitivity, input freshness and schedule. Then enable **Automatic lighting** if you want the integration to manage the selected light.
+
+Use HA 2025.3 or newer as the intended API baseline. See [TEST_RESULTS.md](TEST_RESULTS.md) for the exact version actually exercised and remaining limits. Check compatibility on a test instance before upgrades.
+
+## Included behavior
+
+- Index 0–100, activity level, contributing factors, and history status.
+- Time-weighted 7-day and 14-day temperatures, recent observed freezes, and sustained warmth.
+- Smooth temperate seasonal baseline using HA latitude; southern-hemisphere reversal; an automatic tropical baseline without a winter discount.
+- Durable local history, with gaps left unfilled. Missing history is visible and uses a more conservative temperature-driven estimate.
+- Current wind, humidity and rain condition if supplied. Units are converted explicitly.
+- Reusable **Low activity**, **Lighting window**, and **Lighting permitted** binary sensors.
+- Optional light control: default dusk is solar elevation −6°, cutoff 23:00 in HA's timezone, with score hysteresis and a low-activity settling period.
+- Two buttons record **Bugs observed** and **No bugs observed**, including the score and weather snapshot. The most recent 100 records persist locally; they do not automatically train or change the model.
+- A stock Home Assistant dashboard example, and an optional automation for users who prefer to keep control in YAML.
+
+The integration collects its own history after installation; it does **not** silently treat existing Recorder averages as full weather history, request historical weather forecasts, or backfill from your weather provider. It can run without Recorder. Scores and entity charts use HA's normal Recorder configuration if enabled.
+
+## What enabling control means
+
+The selected target should be dedicated to this controller. While **Automatic lighting** is enabled, manual changes can be reversed at the next event or one-minute evaluation. It turns the target off outside the schedule or when required data fails. It never requests on at/after 23:00 or before dusk, including startup recovery. A source or target change resets history and disables control until you enable it again.
+
+Switching **Automatic lighting** off releases control and leaves the physical light as it is. Integration unload, removal, or a stopped HA process likewise cannot guarantee a future 11 PM off command. Switch the light off yourself before disabling/removing, or use a device-side timer if you need an off command while HA is offline.
+
+No cloud requests, subscriptions, credentials, extra hardware or AI services are used by this integration. Your existing weather integration may itself depend on the internet.
+
+## HACS availability
+
+This public repo is available as a custom repository, not as an entry in the default HACS catalog. No repository write access or integration credentials are needed to install it.
+
+## Model and tests
+
+See [MODEL.md](MODEL.md), [TEST_RESULTS.md](TEST_RESULTS.md), and the executable tests in `tests/`. The model targets nuisance flying insects around lighting, using a temperate-climate example as the starting point. Species and microclimates vary. Observe local conditions and tune sensitivity; a low index never proves that no insects are present.
+

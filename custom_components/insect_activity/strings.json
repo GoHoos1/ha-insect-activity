@@ -1,0 +1,79 @@
+{
+  "title": "Insect Activity",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Insect activity and outdoor lighting",
+        "description": "Select existing outdoor sensors. A weather entity can provide temperature, humidity, wind and rain condition. Optional dedicated sensors override those weather attributes. Lighting starts in monitoring-only mode.",
+        "data": {
+          "temperature_entity": "Outdoor temperature sensor or weather entity",
+          "humidity_entity": "Outdoor humidity sensor (optional)",
+          "wind_entity": "Wind speed sensor (optional)",
+          "rain_entity": "Raining binary sensor (optional)",
+          "light_entity": "Dedicated outdoor light or switch (optional)"
+        },
+        "data_description": {
+          "temperature_entity": "Requires explicit Celsius, Fahrenheit or Kelvin units.",
+          "humidity_entity": "Relative humidity in percent.",
+          "wind_entity": "Speed with a recognized unit such as m/s, km/h or mph.",
+          "rain_entity": "On means it is raining now; accumulated rainfall is not used.",
+          "light_entity": "Enabling Automatic lighting will manage this target, including overriding manual changes."
+        }
+      },
+      "reconfigure": {
+        "title": "Change weather sensors or light",
+        "description": "Saving resets weather history and disables Automatic lighting. Review the new entities before enabling control again. Clear optional fields to remove overrides.",
+        "data": {
+          "temperature_entity": "Outdoor temperature sensor or weather entity",
+          "humidity_entity": "Outdoor humidity sensor (optional)",
+          "wind_entity": "Wind speed sensor (optional)",
+          "rain_entity": "Raining binary sensor (optional)",
+          "light_entity": "Dedicated outdoor light or switch (optional)"
+        }
+      }
+    },
+    "error": {
+      "invalid_entity": "Select an existing entity of the required type.",
+      "invalid_temperature": "This entity needs a numeric temperature with Celsius, Fahrenheit or Kelvin units.",
+      "invalid_wind": "This sensor needs a nonnegative speed with a supported unit.",
+      "invalid_humidity": "This sensor needs percent units."
+    },
+    "abort": {
+      "already_configured": "Insect Activity is already configured.",
+      "reconfigure_successful": "Sources updated. History reset and automatic lighting disabled."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Tune the activity model and lighting",
+        "description": "The score is an experimental heuristic, not a probability. Higher sensitivity keeps the light off more often. Dusk defaults to the end of civil twilight. Changes reload the integration and restart its low-activity settling period.",
+        "data": {
+          "threshold": "Allow light at or below this score",
+          "hysteresis": "Extra score before revoking permission",
+          "sensitivity": "Activity sensitivity multiplier",
+          "dusk_elevation": "Dusk solar elevation (degrees)",
+          "off_time": "Switch-off time (HA local time; latest 23:00)",
+          "max_age_minutes": "Maximum source report age (minutes)",
+          "minimum_on_minutes": "Low-activity settling time before turning on (minutes)",
+          "climate": "Climate baseline"
+        },
+        "data_description": {
+          "threshold": "Default 25 on a 0 to 100 activity scale.",
+          "hysteresis": "Default 10: permission revokes at 35. Threshold plus hysteresis must be at most 100.",
+          "sensitivity": "Default 1; 1.2 increases estimated activity by 20 percent.",
+          "dusk_elevation": "Default -6 degrees. Zero starts at the geometric horizon.",
+          "off_time": "Defaults to 23:00; an earlier evening cutoff can be selected.",
+          "max_age_minutes": "Uses the entity's last report, including unchanged values. Default 180.",
+          "minimum_on_minutes": "Delays turning on; turning off for high activity, invalid inputs or the cutoff is immediate.",
+          "climate": "Auto uses HA latitude: temperate seasons outside the tropics, no winter dormancy within 23.5 degrees of the equator."
+        }
+      }
+    },
+    "error": {
+      "invalid_off_time": "Choose a local time after noon and no later than 23:00.",
+      "threshold_sum": "Threshold plus hysteresis must be at most 100.",
+      "invalid_setting": "Choose a finite value within the allowed range."
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "domain": "insect_activity",
+  "name": "Insect Activity",
+  "codeowners": [
+    "@GoHoos1"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "sun"
+  ],
+  "documentation": "https://github.com/GoHoos1/ha-insect-activity",
+  "integration_type": "helper",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/GoHoos1/ha-insect-activity/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

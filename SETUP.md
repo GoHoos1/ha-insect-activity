@@ -1,0 +1,50 @@
+# Setup and deployment
+
+## Find the inputs
+
+In **Developer Tools → States**, identify your outdoor entities and their attributes. These are examples only, not discovered entities:
+
+| Setting | Example placeholder | Required meaning |
+|---|---|---|
+| Temperature source | `weather.YOUR_WEATHER` or `sensor.YOUR_OUTDOOR_TEMPERATURE` | Weather `temperature`/`temperature_unit`, or numeric state with `unit_of_measurement` |
+| Humidity override | `sensor.YOUR_OUTDOOR_HUMIDITY` | Relative humidity, `%` |
+| Wind override | `sensor.YOUR_WIND_SPEED` | Numeric speed with supported unit |
+| Rain override | `binary_sensor.YOUR_RAINING` | `on` means raining now; `off` means not raining |
+| Controlled target | `light.YOUR_OUTDOOR_LIGHT` or `switch.YOUR_OUTDOOR_LIGHT` | One dedicated on/off target; a light group is allowed |
+
+Temperature units: °C, °F, K, and corresponding explicit text forms. Wind: m/s, km/h, mph, kn, kt, knot(s), ft/s. A unitless temperature or wind is rejected rather than guessed. A weather entity supplies humidity, wind and rain condition when available; a selected dedicated sensor overrides that field, including when the override is unavailable. Accumulated precipitation totals are deliberately not interpreted as current rain.
+
+An unknown/unavailable source may be selected during setup. Runtime control remains off until its required readings are valid. A sensor that has stopped reporting is rejected after the maximum report age (default 180 minutes). A sensor reporting the same value repeatedly stays fresh because HA's `last_reported`, rather than `last_changed`, is used. Weather entities whose temperature attribute is frozen while unrelated attributes keep reporting are an upstream limitation: choose a dedicated temperature sensor for stronger freshness checks.
+
+## Installation and review
+
+1. Back up HA and copy the integration folder as described in README.
+2. Restart; add **Insect Activity** under Devices & services. Select the real entities above.
+3. Verify HA's **location, latitude and timezone**. Seasons use latitude, scheduling uses HA's local clock, and `sun.sun` supplies solar elevation. The Sun integration is a declared dependency.
+4. Open the integration's device page. Confirm the current score and temperature attributes make sense. History coverage starts near 0%; it must not show 100% immediately.
+5. Configure defaults or tune them using **Configure**. Default: threshold 25, hysteresis 10, sensitivity 1, dusk −6°, cutoff 23:00, source age 180 minutes, settling 10 minutes. An earlier evening cutoff is allowed; later than 23:00 is rejected.
+6. For a no-hardware control check on your own test HA, use the test switch in `examples/test_target.yaml`. Keep Automatic lighting off until the target is verified. The packaged automated tests use captured HA service calls and never a real device.
+7. Enable **Automatic lighting** only when ready for it to control the selected dedicated target. That switch persists across restarts. It will issue off commands when outside the schedule even if the target was manually on.
+
+### Changes and manual use
+
+- To change sensors or the light, use the integration menu's **Reconfigure**. Saving clears old weather history, clears observation records, and disables automatic control. Review and enable it again for the new target. The old physical target is left unchanged; turn it off yourself if needed.
+- Tuning options reload the integration, preserve history/observations/control opt-in, and restart the settling period. No on permission is restored merely from a previously low score.
+- Disable **Automatic lighting** for manual operation. Disabling leaves the current physical light state unchanged.
+- For your own YAML automation, leave the built-in controller disabled and use `examples/automation.yaml`; do not run two controllers against the same light.
+
+## Dashboard
+
+`examples/dashboard.yaml` uses stock cards. Replace all `YOUR_...` entity IDs with those created on the Insect Activity device page. Generated IDs may have suffixes if names already exist. The index has attributes containing factors, input weather, recent freeze age, and the latest observation.
+
+The observation buttons are deliberate manual records. No bugs observed around an unlit light is weak evidence about attraction to a lit light. Record consistently and compare the snapshot to the index before adjusting sensitivity. History normally reaches the model's 70% coverage gates after about ten days of uninterrupted collection; coverage and means remain available during warm-up. A current valid temperature is always required for on permission.
+
+## Troubleshooting
+
+- **Integration absent:** verify the folder path, restart HA, refresh the browser, and inspect Settings → System → Logs for `insect_activity`.
+- **Temperature unavailable:** check units, restored/unavailable state, numeric plausibility, and report age. Unsupported temperatures are not converted to zero.
+- **No turn-on:** check low activity, lighting window, settling time, Automatic lighting switch, selected target and Lighting status. High activity always blocks on; a lost/stale Sun entity also closes the window.
+- **Target unavailable:** Lighting status exposes an `error` attribute. Commands retry on subsequent events/ticks; service failures do not become successful state changes.
+- **History reset after changing inputs:** intentional, so data from two different sources is not mixed.
+- **HA was off at 11 PM:** when it comes back, enabled control requests off. No software running inside HA can operate a light while HA itself is stopped.
+

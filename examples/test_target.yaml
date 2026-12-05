@@ -1,0 +1,19 @@
+# Optional disposable TEST configuration. This creates no physical light.
+# Merge these sections into a test instance, then select switch.insect_test_light.
+input_boolean:
+  insect_test_light_state:
+    name: Insect test light state
+template:
+  - switch:
+      - name: Insect test light
+        unique_id: insect_activity_test_light
+        state: "{{ is_state('input_boolean.insect_test_light_state', 'on') }}"
+        turn_on:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.insect_test_light_state
+        turn_off:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.insect_test_light_state
+
