@@ -4,7 +4,16 @@ A local custom integration that estimates flying-insect activity near outdoor li
 
 **Version 0.1.0.** Select your own weather entities in setup. Automatic lighting is disabled by default.
 
-## Install with HACS
+## Install through Home Assistant Marketplace (2026.11 and later)
+
+1. Back up Home Assistant.
+2. Open **Settings → Marketplace → Add from link**, paste `https://github.com/GoHoos1/ha-insect-activity`, and add it. This is a custom repository, not a default listing.
+3. Search for **Insect Activity**, open it, and select **Install**. Choose an outdoor temperature source and optionally select other weather inputs. Restart only if Home Assistant prompts for it.
+4. Check the device page for a live activity index. Leave **Automatic lighting** off for monitoring only.
+
+[Home Assistant Marketplace documentation](https://www.home-assistant.io/integrations/marketplace/#custom-repositories)
+
+## Install through HACS (older Home Assistant versions)
 
 1. Back up Home Assistant.
 2. Open **HACS → ⋮ → Custom repositories**, paste `https://github.com/GoHoos1/ha-insect-activity`, select **Integration**, and add it.
@@ -44,9 +53,9 @@ Switching **Automatic lighting** off releases control and leaves the physical li
 
 No cloud requests, subscriptions, credentials, extra hardware or AI services are used by this integration. Your existing weather integration may itself depend on the internet.
 
-## HACS availability
+## Marketplace and HACS availability
 
-This public repo is available as a custom repository, not as an entry in the default HACS catalog. No repository write access or integration credentials are needed to install it.
+This public repo is available as a custom repository, not as an entry in the default catalog. No repository write access or integration credentials are needed to install it.
 
 ## Model and tests
 
