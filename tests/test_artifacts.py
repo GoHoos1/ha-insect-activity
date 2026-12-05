@@ -21,7 +21,9 @@ def test_all_json_and_yaml_parse():
     assert json.loads((component / "strings.json").read_text()) == json.loads(
         (component / "translations" / "en.json").read_text())
     manifest = json.loads((component / "manifest.json").read_text())
-    assert manifest["domain"] == "insect_activity" and manifest["version"] == "0.1.0"
+    assert manifest["domain"] == "insect_activity"
+    assert re.fullmatch(r"\d+\.\d+\.\d+", manifest["version"])
+    assert manifest["integration_type"] == "service"
     assert sorted(p.name for p in (ROOT / "custom_components").iterdir() if p.is_dir()
                   and p.name != "__pycache__") == ["insect_activity"]
 

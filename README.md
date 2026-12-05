@@ -2,7 +2,7 @@
 
 A local custom integration that estimates flying-insect activity near outdoor lights and can control a dedicated exterior light from dusk until 11 PM. This is an experimental heuristic, not a measured insect count or probability.
 
-**Version 0.1.0.** Select your own weather entities in setup. Automatic lighting is disabled by default.
+**Current release: 0.1.1.** Select your own weather entities in setup. Automatic lighting is disabled by default.
 
 ## Install through Home Assistant Marketplace (2026.11 and later)
 
@@ -30,6 +30,12 @@ A local custom integration that estimates flying-insect activity near outdoor li
 6. Review **Configure** for the threshold, sensitivity, input freshness and schedule. Then enable **Automatic lighting** if you want the integration to manage the selected light.
 
 Use HA 2025.3 or newer as the intended API baseline. See [TEST_RESULTS.md](TEST_RESULTS.md) for the exact version actually exercised and remaining limits. Check compatibility on a test instance before upgrades.
+
+## Optional dashboard
+
+The [stock-card example](examples/dashboard.yaml) includes a score gauge, a 72-hour trend, history coverage, lighting status and observation buttons. It is not installed automatically. Add it as a Manual card and substitute the entity IDs from the Insect Activity device page; no custom card or extra frontend resource is needed.
+
+From v0.1.1, the configured entry is listed under **Settings → Devices & services → Integrations**. Upgrade in place; do not remove and re-add the integration. A Home Assistant restart after upgrading may be required for the new manifest type to load.
 
 ## Included behavior
 
