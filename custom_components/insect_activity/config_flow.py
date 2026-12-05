@@ -84,8 +84,7 @@ def validate_tuning(data):
     try:
         values = {**DEFAULTS, **data}
         cutoff = time.fromisoformat(values["off_time"])
-        # The integration's on window can only be narrowed; never extend beyond 23:00.
-        if cutoff.tzinfo or not time(12) < cutoff <= time(23):
+        if cutoff.tzinfo is not None:
             return {"off_time": "invalid_off_time"}
         for key, low, high in (("threshold", 0, 90), ("hysteresis", 1, 30),
                               ("sensitivity", .5, 2), ("dusk_elevation", -12, 0),

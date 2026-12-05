@@ -19,6 +19,10 @@ cards:
         icon: mdi:weather-night-partly-cloudy
       - entity: sensor.YOUR_INSECT_ACTIVITY_HISTORY_COVERAGE_14_DAYS
         icon: mdi:calendar-range
+      - entity: sensor.YOUR_INSECT_ACTIVITY_DUSK_TODAY
+        name: Dusk today (sun angle)
+        icon: mdi:weather-sunset-down
+        time_format: time
       - entity: binary_sensor.YOUR_INSECT_ACTIVITY_LIGHTING_WINDOW
         icon: mdi:theme-light-dark
       - entity: binary_sensor.YOUR_INSECT_ACTIVITY_LIGHTING_PERMITTED

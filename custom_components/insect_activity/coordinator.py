@@ -18,6 +18,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import DEFAULTS, DOMAIN, STORAGE_VERSION
 from .model import TemperatureHistory, estimate, low_activity, numeric, schedule_open, temperature_c, wind_mps
+from .solar import dusk_at_angle
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -57,6 +58,8 @@ class InsectCoordinator(DataUpdateCoordinator):
         self.unsubs.append(async_track_time_interval(self.hass, self.async_tick, timedelta(minutes=1)))
         h, m, s = (int(part) for part in self.settings["off_time"].split(":"))
         self.unsubs.append(async_track_time_change(self.hass, self.async_tick, hour=h, minute=m, second=s))
+        if (h, m, s) != (0, 0, 0):
+            self.unsubs.append(async_track_time_change(self.hass, self.async_tick, hour=0, minute=0, second=0))
         self.stop_unsub = self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self._async_stop)
         if self.hass.state is not CoreState.running:
             self.start_unsub = self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, self._async_started)
@@ -131,6 +134,11 @@ class InsectCoordinator(DataUpdateCoordinator):
             sun = self._fresh("sun.sun", now)
             elevation = numeric(sun.attributes.get("elevation")) if sun else None
             window = schedule_open(local, elevation, self.settings["dusk_elevation"], self.settings["off_time"])
+            config = self.hass.config
+            dusk_today = dusk_at_angle(
+                local.date(), local.tzinfo, config.latitude, config.longitude,
+                config.elevation, self.settings["dusk_elevation"],
+            )
             permitted = window and self.low and temp is not None
             light = self.entry.data.get("light_entity")
             status = ("monitoring_only" if not self.enabled else "no_light_selected" if not light else
@@ -149,7 +157,7 @@ class InsectCoordinator(DataUpdateCoordinator):
                 "coverage14": round(stats.coverage14 * 100, 1),
                 "warm_hours7": round(stats.warm_hours7, 1),
                 "freeze_age_days": stats.freeze_age_days,
-                "low": self.low, "window": window, "permitted": permitted,
+                "low": self.low, "window": window, "permitted": permitted, "dusk_today": dusk_today,
                 "control_status": status, "control_error": self.control_error,
                 "last_observation": self.observations[-1] if self.observations else None,
             })

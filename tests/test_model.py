@@ -158,8 +158,36 @@ def test_schedule_never_opens_outside_window_whole_year():
                 assert not result or (12 <= hour < 23 and elevation is not None and elevation <= -6)
 
 
-def test_schedule_hard_cap_and_invalid_cutoffs():
-    assert not schedule_open(datetime(2026, 12, 5, 23, 10), -30, -6, "23:30:00")
+@pytest.mark.parametrize("hour,minute,elevation,cutoff,allowed", [
+    (23, 10, -30, "23:30:00", True),
+    (23, 30, -30, "23:30:00", False),
+    (23, 59, -30, "00:00:00", True),
+    (0, 0, -30, "00:00:00", False),
+    (18, 30, -30, "01:30:00", True),
+    (0, 0, -30, "01:30:00", True),
+    (1, 29, -30, "01:30:00", True),
+    (1, 30, -30, "01:30:00", False),
+    (2, 0, -30, "01:30:00", False),
+    (5, 0, -30, "23:30:00", False),
+    (7, 0, 0, "09:30:00", False),
+    (7, 0, None, "09:30:00", False),
+    (11, 59, -30, "12:00:00", True),
+    (18, 0, -30, "12:00:00", True),
+    (16, 0, -30, "15:30:00", False),
+])
+def test_schedule_custom_cutoffs(hour, minute, elevation, cutoff, allowed):
+    assert schedule_open(datetime(2026, 12, 5, hour, minute), elevation, -6, cutoff) is allowed
+
+
+def test_schedule_invalid_cutoffs():
     assert not schedule_open(datetime(2026, 12, 5, 20), -30, -6, "broken")
     assert not schedule_open(datetime(2026, 12, 5, 20), -30, -6, "22:00:00+01:00")
 
+
+
+def test_overnight_cutoff_does_not_reopen_during_repeated_fall_back_hour():
+    from zoneinfo import ZoneInfo
+    zone = ZoneInfo("America/New_York")
+    for minute, fold, open_ in ((15, 0, True), (30, 0, False), (15, 1, False), (30, 1, False)):
+        local = datetime(2026, 11, 1, 1, minute, tzinfo=zone, fold=fold)
+        assert schedule_open(local, -30, -6, "01:30:00") is open_

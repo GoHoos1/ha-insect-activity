@@ -22,7 +22,7 @@ An unknown/unavailable source may be selected during setup. Runtime control rema
 2. Restart; add **Insect Activity** under Devices & services. Select the real entities above.
 3. Verify HA's **location, latitude and timezone**. Seasons use latitude, scheduling uses HA's local clock, and `sun.sun` supplies solar elevation. The Sun integration is a declared dependency.
 4. Open the integration's device page. Confirm the current score and temperature attributes make sense. History coverage starts near 0%; it must not show 100% immediately.
-5. Configure defaults or tune them using **Configure**. Default: threshold 25, hysteresis 10, sensitivity 1, dusk −6°, cutoff 23:00, source age 180 minutes, settling 10 minutes. An earlier evening cutoff is allowed; later than 23:00 is rejected.
+5. Configure defaults or tune them using **Configure**. Default: threshold 25, hysteresis 10, sensitivity 1, dusk −6°, cutoff 23:00, source age 180 minutes, settling 10 minutes. Any local cutoff is allowed. Midnight through noon ends the previous evening’s window the next day; the sun-angle condition can end it sooner. Add the **Dusk today** timestamp sensor to a dashboard to see today’s estimated solar eligibility.
 6. For a no-hardware control check on your own test HA, use the test switch in `examples/test_target.yaml`. Keep Automatic lighting off until the target is verified. The packaged automated tests use captured HA service calls and never a real device.
 7. Enable **Automatic lighting** only when ready for it to control the selected dedicated target. That switch persists across restarts. It will issue off commands when outside the schedule even if the target was manually on.
 

@@ -14,6 +14,7 @@ SENSORS = (
     ("coverage7", "History coverage 7 days", "mdi:calendar-week"),
     ("coverage14", "History coverage 14 days", "mdi:calendar-range"),
     ("warm_hours7", "Warm hours 7 days", "mdi:sun-thermometer"),
+    ("dusk_today", "Dusk today", "mdi:weather-sunset-down"),
     ("control_status", "Lighting status", "mdi:lightbulb-on-outline"),
 )
 
@@ -26,7 +27,9 @@ class InsectSensor(InsectEntity, SensorEntity):
     def __init__(self, coordinator, key, name, icon):
         super().__init__(coordinator, key, name, icon)
         self.key = key
-        if key in ("mean7", "mean14"):
+        if key == "dusk_today":
+            self._attr_device_class = SensorDeviceClass.TIMESTAMP
+        elif key in ("mean7", "mean14"):
             self._attr_device_class = SensorDeviceClass.TEMPERATURE
             self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
             self._attr_state_class = SensorStateClass.MEASUREMENT
@@ -54,6 +57,8 @@ class InsectSensor(InsectEntity, SensorEntity):
             return {key: self.coordinator.data.get(key) for key in (
                 "factors", "temperature_c", "humidity", "wind_mps", "raining",
                 "freeze_age_days", "missing_optional", "last_observation")}
+        if self.key == "dusk_today":
+            return {"dusk_elevation_degrees": self.coordinator.settings["dusk_elevation"]}
         if self.key == "control_status":
             return {"error": self.coordinator.data.get("control_error")}
         return None

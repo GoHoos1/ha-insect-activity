@@ -53,7 +53,7 @@
           "hysteresis": "Extra score before revoking permission",
           "sensitivity": "Activity sensitivity multiplier",
           "dusk_elevation": "Dusk solar elevation (degrees)",
-          "off_time": "Switch-off time (HA local time; latest 23:00)",
+          "off_time": "Switch-off time (Home Assistant local time)",
           "max_age_minutes": "Maximum source report age (minutes)",
           "minimum_on_minutes": "Low-activity settling time before turning on (minutes)",
           "climate": "Climate baseline"
@@ -63,7 +63,7 @@
           "hysteresis": "Default 10: permission revokes at 35. Threshold plus hysteresis must be at most 100.",
           "sensitivity": "Default 1; 1.2 increases estimated activity by 20 percent.",
           "dusk_elevation": "Default -6 degrees. Zero starts at the geometric horizon.",
-          "off_time": "Defaults to 23:00; an earlier evening cutoff can be selected.",
+          "off_time": "Defaults to 23:00. Midnight and morning times end the window the next day. Daylight can end it sooner.",
           "max_age_minutes": "Uses the entity's last report, including unchanged values. Default 180.",
           "minimum_on_minutes": "Delays turning on; turning off for high activity, invalid inputs or the cutoff is immediate.",
           "climate": "Auto uses HA latitude: temperate seasons outside the tropics, no winter dormancy within 23.5 degrees of the equator."
@@ -71,7 +71,7 @@
       }
     },
     "error": {
-      "invalid_off_time": "Choose a local time after noon and no later than 23:00.",
+      "invalid_off_time": "Choose a valid local time.",
       "threshold_sum": "Threshold plus hysteresis must be at most 100.",
       "invalid_setting": "Choose a finite value within the allowed range."
     }

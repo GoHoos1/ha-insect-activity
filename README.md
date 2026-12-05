@@ -2,9 +2,9 @@
 
 <img src="custom_components/insect_activity/brand/icon.png" width="88" alt="Night Watch moth and crescent moon">
 
-A local custom integration that estimates flying-insect activity near outdoor lights and can control a dedicated exterior light from dusk until 11 PM. This is an experimental heuristic, not a measured insect count or probability.
+A local custom integration that estimates flying-insect activity near outdoor lights and can control a dedicated exterior light from dusk until a configurable cutoff (11 PM by default). This is an experimental heuristic, not a measured insect count or probability.
 
-**Current release: 0.1.2.** Select your own weather entities in setup. Automatic lighting is disabled by default.
+**Current release: 0.1.3.** Select your own weather entities in setup. Automatic lighting is disabled by default.
 
 ## Install through Home Assistant Marketplace (2026.11 and later)
 
@@ -35,7 +35,7 @@ Use HA 2025.3 or newer as the intended API baseline. See [TEST_RESULTS.md](TEST_
 
 ## Optional dashboard
 
-The [stock-card example](examples/dashboard.yaml) includes a score gauge, a 72-hour trend, history coverage, lighting status and observation buttons. Version 0.1.2 adds the Night Watch moth artwork and matching stock icons. Local brand images are shown by HA 2026.3 and newer; icons for uninstalled Marketplace listings depend on Home Assistant’s public catalog. It is not installed automatically. Add it as a Manual card and substitute the entity IDs from the Insect Activity device page; no custom card or extra frontend resource is needed.
+The [stock-card example](examples/dashboard.yaml) includes a score gauge, a 72-hour trend, history coverage, today’s dusk time, lighting status and observation buttons. Version 0.1.2 adds the Night Watch moth artwork and matching stock icons. Local brand images are shown by HA 2026.3 and newer; icons for uninstalled Marketplace listings depend on Home Assistant’s public catalog. It is not installed automatically. Add it as a Manual card and substitute the entity IDs from the Insect Activity device page; no custom card or extra frontend resource is needed.
 
 From v0.1.1, the configured entry is listed under **Settings → Devices & services → Integrations**. Upgrade in place; do not remove and re-add the integration. A Home Assistant restart after upgrading may be required for the new manifest type to load.
 
@@ -47,6 +47,7 @@ From v0.1.1, the configured entry is listed under **Settings → Devices & servi
 - Durable local history, with gaps left unfilled. Missing history is visible and uses a more conservative temperature-driven estimate.
 - Current wind, humidity and rain condition if supplied. Units are converted explicitly.
 - Reusable **Low activity**, **Lighting window**, and **Lighting permitted** binary sensors.
+- **Dusk today** shows the predicted time the descending Sun reaches your configured angle, using Home Assistant’s location and time zone. It is the earliest solar eligibility, not a promise that the light turns on.
 - Optional light control: default dusk is solar elevation −6°, cutoff 23:00 in HA's timezone, with score hysteresis and a low-activity settling period.
 - Two buttons record **Bugs observed** and **No bugs observed**, including the score and weather snapshot. The most recent 100 records persist locally; they do not automatically train or change the model.
 - A stock Home Assistant dashboard example, and an optional automation for users who prefer to keep control in YAML.
@@ -55,7 +56,7 @@ The integration collects its own history after installation; it does **not** sil
 
 ## What enabling control means
 
-The selected target should be dedicated to this controller. While **Automatic lighting** is enabled, manual changes can be reversed at the next event or one-minute evaluation. It turns the target off outside the schedule or when required data fails. It never requests on at/after 23:00 or before dusk, including startup recovery. A source or target change resets history and disables control until you enable it again.
+The selected target should be dedicated to this controller. While **Automatic lighting** is enabled, manual changes can be reversed at the next event or one-minute evaluation. It turns the target off outside the schedule or when required data fails. The cutoff can be any local clock time. Midnight through noon is treated as the next day’s cutoff (for example, 1:30 AM lets the evening window continue past midnight). The solar-elevation guard still blocks lighting when it is too bright, including startup recovery. A source or target change resets history and disables control until you enable it again.
 
 Switching **Automatic lighting** off releases control and leaves the physical light as it is. Integration unload, removal, or a stopped HA process likewise cannot guarantee a future 11 PM off command. Switch the light off yourself before disabling/removing, or use a device-side timer if you need an off command while HA is offline.
 

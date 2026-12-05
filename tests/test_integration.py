@@ -58,7 +58,11 @@ async def test_real_setup_flow_platforms_and_initial_monitoring(env):
     assert entry.state is ConfigEntryState.LOADED
     registry = entity_registry.async_get(env.hass)
     entities = [v for v in registry.entities.values() if v.config_entry_id == entry.entry_id]
-    assert len(entities) == 15  # 9 sensors, 3 binary sensors, 1 switch, 2 buttons
+    assert len(entities) == 16  # 10 sensors, 3 binary sensors, 1 switch, 2 buttons
+    dusk = env.hass.states.get("sensor.insect_activity_dusk_today")
+    assert dusk.attributes["device_class"] == "timestamp"
+    assert datetime.fromisoformat(dusk.state) == entry.runtime_data.data["dusk_today"]
+    assert dusk.attributes["dusk_elevation_degrees"] == -6.0
     assert not entry.runtime_data.enabled
     assert env.calls == []
     assert any(env.hass.states.get(v.entity_id) for v in entities)
@@ -92,7 +96,7 @@ async def test_setup_rejects_wrong_entities_units_and_accepts_unavailable(env):
 
 
 @pytest.mark.parametrize("change,error", [
-    ({"off_time": "23:01:00"}, "off_time"), ({"off_time": "05:00:00"}, "off_time"),
+    ({"off_time": "23:00:00+01:00"}, "off_time"), ({"off_time": "25:00:00"}, "base"),
     ({"off_time": "oops"}, "base"), ({"threshold": 90, "hysteresis": 20}, "hysteresis"),
     ({"sensitivity": float("nan")}, "sensitivity"), ({"climate": "wrong"}, "climate"),
 ])
@@ -104,10 +108,12 @@ def test_schema_validation_and_valid_options():
     assert source_schema()({"temperature_entity": "sensor.outdoor"})["temperature_entity"] == "sensor.outdoor"
     assert tuning_schema()(DEFAULTS)["off_time"] == "23:00:00"
     assert validate_tuning(DEFAULTS) == {}
-    assert validate_tuning({**DEFAULTS, "off_time": "22:00:00"}) == {}
+    for cutoff in ("22:00:00", "23:59:00", "00:00:00", "05:00:00", "12:00:00"):
+        assert validate_tuning({**DEFAULTS, "off_time": cutoff}) == {}
 
 
-async def test_options_flow_normalizes_time(env):
+@pytest.mark.parametrize(("value", "normalized"), [("22:30", "22:30:00"), ("01:30", "01:30:00"), ("00:00", "00:00:00")])
+async def test_options_flow_normalizes_time(env, value, normalized):
     flow = InsectOptionsFlow()
     flow.hass = env.hass
     # HA binds the config entry to options flows; the form needs only its options.
@@ -116,8 +122,8 @@ async def test_options_flow_normalizes_time(env):
     flow.handler = entry.entry_id
     form = await flow.async_step_init()
     assert form["type"] == "form"
-    result = await flow.async_step_init({**DEFAULTS, "off_time": "22:30"})
-    assert result["data"]["off_time"] == "22:30:00"
+    result = await flow.async_step_init({**DEFAULTS, "off_time": value})
+    assert result["data"]["off_time"] == normalized
 
 
 @pytest.mark.parametrize("bad", ["unavailable", "unknown", "nan", "inf", "oops", "200"])
@@ -439,3 +445,54 @@ async def test_monitoring_and_disabled_control_never_operate_light(env):
     assert env.calls == [] and env.hass.states.get("light.test_porch").state == "on"
     await c.async_shutdown()
 
+
+
+async def test_overnight_keeps_light_until_exact_custom_cutoff(env):
+    c = await coordinator(env, options={"off_time": "01:30:00"})
+    await c.async_set_enabled(True)
+    assert [call[1] for call in env.calls] == ["turn_on"]
+    for hour, minute, window in ((4, 59, True), (5, 0, True), (6, 29, True), (6, 30, False)):
+        env.clock.now = datetime(2026, 12, 6, hour, minute, tzinfo=timezone.utc)
+        inputs(env, light_state="on")
+        await c.async_tick()
+        assert c.data["window"] is window
+    assert [call[1] for call in env.calls] == ["turn_on", "turn_off"]
+    await c.async_shutdown()
+
+
+async def test_dusk_today_rolls_at_local_midnight_not_utc_midnight(env):
+    env.clock.now = datetime(2026, 12, 5, 23, 59, tzinfo=timezone.utc)
+    c = await coordinator(env, options={"dusk_elevation": -9.5})
+    first = c.data["dusk_today"]
+    assert first.date().isoformat() == "2026-12-05"
+    for hour, minute, day in ((0, 0, "2026-12-05"), (4, 59, "2026-12-05"), (5, 0, "2026-12-06")):
+        env.clock.now = datetime(2026, 12, 6, hour, minute, tzinfo=timezone.utc)
+        await c.async_tick()
+        assert c.data["dusk_today"].date().isoformat() == day
+        if day == "2026-12-05":
+            assert c.data["dusk_today"] == first
+    assert not c.enabled
+    assert env.calls == []
+    await c.async_shutdown()
+
+
+def test_solar_forecast_matches_setting_not_rising_and_uses_configured_angle():
+    from astral import Observer
+    from astral.sun import elevation
+    from zoneinfo import ZoneInfo
+    from custom_components.insect_activity.solar import dusk_at_angle
+
+    zone = ZoneInfo("America/New_York")
+    day = datetime(2026, 12, 5).date()
+    a = dusk_at_angle(day, zone, 37.5, -78.5, 0, -6)
+    b = dusk_at_angle(day, zone, 37.5, -78.5, 0, -10)
+    assert a.date() == b.date() == day
+    assert a.utcoffset() == timedelta(hours=-5)
+    assert 16 <= a.hour <= 18
+    assert b > a
+    observer = Observer(37.5, -78.5, 0)
+    assert elevation(observer, a) == pytest.approx(-6, abs=0.12)
+    assert elevation(observer, b + timedelta(minutes=3)) < -10
+    assert elevation(observer, b - timedelta(minutes=3)) > -10
+    assert dusk_at_angle(datetime(2026, 6, 21).date(), ZoneInfo("Europe/Oslo"),
+                         78.2, 15.6, 0, -6) is None

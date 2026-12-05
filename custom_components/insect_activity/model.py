@@ -171,14 +171,24 @@ def low_activity(score: float | None, previous: bool, threshold: float,
 
 def schedule_open(local_now: datetime, elevation: float | None,
                   dusk_elevation: float, off_time: str) -> bool:
-    """Noon guard excludes pre-dawn; wall clock follows HA's configured timezone."""
+    """Allow evening darkness until a same-day or next-morning local cutoff."""
     try:
         cutoff = time.fromisoformat(off_time)
-        if cutoff.tzinfo:
-            return False
-        cutoff = min(cutoff, time(23))
     except (ValueError, TypeError):
         return False
-    return (elevation is not None and elevation <= dusk_elevation and
-            time(12) <= local_now.time().replace(tzinfo=None) < cutoff)
+    if cutoff.tzinfo is not None or elevation is None or not elevation <= dusk_elevation:
+        return False
+    noon = time(12)
+    now = local_now.time()
+    if cutoff <= noon:
+        # Midnight ends the evening window; other AM times include overnight.
+        if now >= noon:
+            return True
+        if now >= cutoff:
+            return False
+        if local_now.fold and local_now.tzinfo is not None:
+            first_cutoff = datetime.combine(local_now.date(), cutoff, local_now.tzinfo)
+            return local_now.timestamp() < first_cutoff.timestamp()
+        return True
+    return noon <= now < cutoff
 
