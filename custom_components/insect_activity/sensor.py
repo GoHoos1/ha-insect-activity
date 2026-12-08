@@ -61,6 +61,8 @@ class InsectSensor(InsectEntity, SensorEntity):
                 "freeze_age_days", "missing_optional", "last_observation", "confidence",
                 "mean7", "mean14", "coverage7", "coverage14", "warm_hours7")}
             return {**attrs, "sensitivity": self.coordinator.settings["sensitivity"]}
+        if self.key == "confidence":
+            return {key: self.coordinator.data.get(key) for key in ("backfill_status", "backfilled_minutes")}
         if self.key == "dusk_today":
             return {"dusk_elevation_degrees": self.coordinator.settings["dusk_elevation"]}
         if self.key == "control_status":
@@ -69,6 +71,8 @@ class InsectSensor(InsectEntity, SensorEntity):
             )
             return {"error": self.coordinator.data.get("control_error"),
                     "targets": self.coordinator.data.get("light_targets", []),
+                    "backfill_status": self.coordinator.data.get("backfill_status"),
+                    "backfilled_minutes": self.coordinator.data.get("backfilled_minutes"),
                     "insect_activity_index": index_id}
         return None
 

@@ -62,3 +62,18 @@ test('updates target state and handles missing index or installation', () => {
   assert.match(card.shadowRoot.textContent, /Set up the Insect Activity integration/);
   assert.throws(() => card.setConfig({ lights: 'light.porch' }), /list/);
 });
+
+test('shows import progress and replaces it with the import result', () => {
+  const card = new Card();
+  card.setConfig({});
+  let hass = home();
+  hass.states['sensor.renamed_status'].attributes.backfill_status = 'reading';
+  card.hass = hass;
+  assert.match(card.shadowRoot.textContent, /History import · Reading Recorder history/);
+  hass = home();
+  Object.assign(hass.states['sensor.renamed_status'].attributes, {
+    backfill_status: 'imported', backfilled_minutes: 187,
+  });
+  card.hass = hass;
+  assert.match(card.shadowRoot.textContent, /History import · Added 187 minutes from Recorder/);
+});

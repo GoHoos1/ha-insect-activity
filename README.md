@@ -4,7 +4,7 @@
 
 A local custom integration that estimates flying-insect activity near outdoor lights and can control one or more dedicated exterior lights or switches from dusk until a configurable cutoff (11 PM by default). This is an experimental heuristic, not a measured insect count or probability.
 
-**Build v0.1.6.** Select your own weather entities in setup. Automatic lighting is disabled on new installations.
+**Build v0.1.7.** Select your own weather entities in setup. Automatic lighting is disabled on new installations.
 
 ## Install through Home Assistant Marketplace (2026.11 and later)
 
@@ -39,7 +39,7 @@ Use HA 2025.3 or newer as the intended API baseline. See [TEST_RESULTS.md](TEST_
 
 After updating to v0.1.5, restart Home Assistant and refresh your browser. Choose **Edit dashboard → Add card → Insect Activity**. The bundled card finds the integration and displays the actual light states, controller status, index, and all eight factors. Sensitivity and changes to the integration’s light targets update automatically. To display additional lights from separate automations, add their entity IDs under `lights:` in the card’s YAML editor. The card itself only displays states.
 
-The [Markdown card example](examples/insect_activity_card.yaml) remains available for v0.1.4.
+The bundled card also shows whether Recorder is being read, how many minutes were added, or why backfill did not run. The same status and count appear as attributes on **History status**. The [Markdown card example](examples/insect_activity_card.yaml) remains available for v0.1.4.
 
 The [dashboard example](examples/dashboard.yaml) includes a gauge, activity history, today’s dusk time, and observation buttons.
 

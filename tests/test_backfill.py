@@ -13,7 +13,7 @@ from homeassistant.core import CoreState, State
 from homeassistant.helpers.recorder import DATA_INSTANCE
 
 from custom_components.insect_activity import CARD_PATH, async_register_card
-from custom_components.insect_activity.backfill import async_read_history, recorder_samples
+from custom_components.insect_activity.backfill import async_read_history, merge_recorder_samples, recorder_samples
 from custom_components.insect_activity.const import VERSION
 from custom_components.insect_activity.model import DAY
 from test_integration import coordinator, make_entry
@@ -42,6 +42,21 @@ def test_weather_attributes_recorded_even_with_same_condition():
     ]
 
 
+def test_off_minute_reports_count_when_adjacent_spans_cover_full_minutes():
+    rows = [row(40, 32), row(100, 50), row(160, 68), row(220, "unavailable"), row(280, 50)]
+    assert recorder_samples(rows, 0, 300, 900) == [
+        [60, pytest.approx(10 / 3)], [120, pytest.approx(40 / 3)], [180, None],
+    ]
+
+
+def test_merge_fills_old_import_holes_without_overwriting_live_temperatures():
+    existing = [[120, 15], [180, None], [300, 16]]
+    rows = [[60, 4], [120, 5], [180, 6], [240, 7], [300, 8], [360, None]]
+    assert merge_recorder_samples(existing, rows) == (
+        [[60, 4], [120, 15], [180, 6], [240, 7], [300, 16]], 3,
+    )
+
+
 def install_recorder(env, monkeypatch, callback):
     future = env.hass.loop.create_future()
     future.set_result(True)
@@ -64,6 +79,7 @@ async def test_preload_establishes_history_and_persists_without_actuating(env, m
     c = await coordinator(env)
     await c.preload_task
     assert c.data["confidence"] == "established"
+    assert c.data["backfill_status"] == "imported" and c.data["backfilled_minutes"] > 0
     assert c.data["coverage14"] > 70
     assert (await c.store.async_load())["samples"][0] == [rows[0].last_updated.timestamp(), pytest.approx(5 / 3)]
     assert env.calls == []
@@ -85,7 +101,9 @@ async def test_empty_or_failed_recorder_preserves_existing_samples(env, monkeypa
 
     install_recorder(env, monkeypatch, fetch)
     monkeypatch.setattr("custom_components.insect_activity.backfill.RETRY_DELAY", 0)
-    assert await async_read_history(env.hass, "sensor.outdoor", now - timedelta(hours=1), now, 180) == []
+    assert await async_read_history(env.hass, "sensor.outdoor", now - timedelta(hours=1), now, 180) == (
+        [], int(failure),
+    )
     assert calls == (2 if failure else 1)
 
 
@@ -139,7 +157,8 @@ async def test_waits_in_background_for_slow_recorder_without_blocking_updates(en
         release_query.set()
         await c.preload_task
     assert c.history.samples[0] == [now - 600, pytest.approx(5 / 3)]
-    assert all(sample in c.history.samples for sample in live_samples)
+    merged = dict(c.history.samples)
+    assert all(merged[stamp] == value for stamp, value in dict(live_samples).items())
     await c.async_shutdown()
 
 

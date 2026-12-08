@@ -90,6 +90,18 @@ class InsectActivityCard extends HTMLElement {
       this.add(body, 'p', 'Index unavailable. Waiting for a valid outdoor temperature.');
     }
     if (warming) this.add(body, 'p', 'History is still building. Both windows need 70% coverage.', 'muted');
+    const backfill = {
+      waiting: 'Waiting for Home Assistant to start', reading: 'Reading Recorder history…',
+      imported: `Added ${status.attributes.backfilled_minutes ?? 0} minutes from Recorder`,
+      partial: `Added ${status.attributes.backfilled_minutes ?? 0} minutes. Some Recorder reads failed.`,
+      no_additional_history: 'Recorder has no additional usable history',
+      recorder_unavailable: 'Recorder is unavailable', already_established: 'Existing history meets the coverage thresholds',
+      failed: 'Recorder backfill failed. Check the Home Assistant logs.',
+    }[status.attributes.backfill_status];
+    if (backfill) {
+      const line = this.add(body, 'p', `History import · ${backfill}`, 'history muted');
+      line.setAttribute('role', 'status');
+    }
 
     this.add(body, 'h3', 'What makes up the index');
     const table = this.add(body, 'table');
