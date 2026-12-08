@@ -4,7 +4,7 @@
 
 A local custom integration that estimates flying-insect activity near outdoor lights and can control one or more dedicated exterior lights or switches from dusk until a configurable cutoff (11 PM by default). This is an experimental heuristic, not a measured insect count or probability.
 
-**Build v0.1.5.** Select your own weather entities in setup. Automatic lighting is disabled on new installations.
+**Build v0.1.6.** Select your own weather entities in setup. Automatic lighting is disabled on new installations.
 
 ## Install through Home Assistant Marketplace (2026.11 and later)
 
@@ -58,7 +58,7 @@ From v0.1.1, the configured entry is listed under **Settings → Devices & servi
 - Two buttons record **Bugs observed** and **No bugs observed**, including the score and weather snapshot. The most recent 100 records persist locally; they do not automatically train or change the model.
 - A stock Home Assistant dashboard example, and an optional automation for users who prefer to keep control in YAML.
 
-On setup, the integration can preload up to 14 days from Recorder for the selected outdoor temperature source. It uses recorded sensor or weather states, with short gaps bounded by two Recorder entries. Sparse history, excluded sensors and older purged records can leave coverage below the 70% thresholds. Live sampling continues with or without Recorder. Almanac averages and hourly summaries are excluded because they can obscure observed freezes and hours above the warm threshold.
+After Home Assistant starts, the integration can preload up to 14 days from Recorder for the selected outdoor temperature source. The read runs in the background, one day at a time. Slow Recorder startup can delay backfill while live sampling and normal lighting evaluation continue. Sparse history, excluded sensors and purged records can leave coverage below 70%.
 
 ## What enabling control means
 

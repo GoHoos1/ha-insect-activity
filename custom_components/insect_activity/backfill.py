@@ -1,7 +1,7 @@
 """Seed the temperature buffer from bounded spans of recorded observations."""
 
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 import logging
 from math import ceil
 
@@ -10,6 +10,7 @@ from homeassistant.helpers.recorder import DATA_INSTANCE
 from .model import temperature_c
 
 _LOGGER = logging.getLogger(__name__)
+RETRY_DELAY = 2
 
 
 def recorder_samples(states, start, end, max_gap):
@@ -43,39 +44,38 @@ def recorder_samples(states, start, end, max_gap):
     return [[stamp, value] for stamp, value in sorted(samples.items())]
 
 
-async def async_preload(hass, entity_id, history, now, max_age_minutes):
-    """Fill only the portion before the first locally stored sample."""
+async def async_read_history(hass, entity_id, start, end, max_age_minutes):
+    """Wait for Recorder, then read a single entity in one-day chunks."""
     recorder = hass.data.get(DATA_INSTANCE)
-    if recorder is None or history.stats(now.timestamp()).coverage14 >= .70:
-        return 0
-
-    start = now - timedelta(days=14)
-    existing = [sample for sample in history.samples if start.timestamp() <= sample[0] <= now.timestamp()]
-    end_stamp = existing[0][0] if existing else now.timestamp()
-    if end_stamp <= start.timestamp() + 60:
-        return 0
+    if recorder is None or not await asyncio.shield(recorder.async_db_ready):
+        return []
 
     from homeassistant.components.recorder.history import get_significant_states
 
-    end = datetime.fromtimestamp(end_stamp, timezone.utc)
-
-    def _read_samples():
-        states = get_significant_states(
-            hass, start, end, [entity_id], include_start_time_state=False,
+    def _read_chunk(left, right):
+        # Recorder excludes both endpoints. Include a row exactly at the
+        # lower boundary without requesting a synthetic start state.
+        return get_significant_states(
+            hass, left - timedelta(microseconds=1), right, [entity_id], include_start_time_state=False,
             significant_changes_only=False,
-        )
-        return recorder_samples(states.get(entity_id, []), start.timestamp(), end_stamp,
-                                min(15, max_age_minutes) * 60)
+        ).get(entity_id, [])
 
-    try:
-        async with asyncio.timeout(15):
-            if not await asyncio.shield(recorder.async_db_ready):
-                return 0
-            samples = await recorder.async_add_executor_job(_read_samples)
-    except Exception:
-        _LOGGER.warning("Could not preload recorded temperatures for %s", entity_id, exc_info=True)
-        return 0
-    samples = [sample for sample in samples if sample[0] < end_stamp]
-    if samples:
-        history.samples = samples + existing
-    return sum(value is not None for _, value in samples)
+    states = []
+    left = start
+    while left < end:
+        right = min(left + timedelta(days=1), end)
+        for attempt in range(2):
+            try:
+                states.extend(await recorder.async_add_executor_job(_read_chunk, left, right))
+                break
+            except Exception:
+                if attempt == 0:
+                    await asyncio.sleep(RETRY_DELAY)
+                else:
+                    _LOGGER.warning("Skipping Recorder temperatures for %s from %s to %s",
+                                    entity_id, left, right, exc_info=True)
+        left = right
+
+    return await hass.async_add_executor_job(
+        recorder_samples, states, start.timestamp(), end.timestamp(), min(15, max_age_minutes) * 60,
+    )

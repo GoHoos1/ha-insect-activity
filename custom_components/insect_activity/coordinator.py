@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 import logging
 
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, EVENT_HOMEASSISTANT_STOP
@@ -18,7 +18,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .const import DEFAULTS, DOMAIN, STORAGE_VERSION
-from .backfill import async_preload
+from .backfill import async_read_history
 from .model import TemperatureHistory, estimate, low_activity, numeric, schedule_open, temperature_c, wind_mps
 from .solar import dusk_at_angle
 from .targets import configured_targets, legacy_targets, own_switch_id
@@ -41,6 +41,7 @@ class InsectCoordinator(DataUpdateCoordinator):
         self.unsubs = []
         self.stop_unsub = None
         self.start_unsub = None
+        self.preload_task = None
         self.lock = asyncio.Lock()
         self.closed = False
         self.control_error = None
@@ -65,8 +66,6 @@ class InsectCoordinator(DataUpdateCoordinator):
         self.enabled = (stored.get("enabled") is True
                         and set(consent_targets) == set(self.light_targets))
         self.observations = stored.get("observations", [])[-100:]
-        self.recorder_available_at_setup = DATA_INSTANCE in self.hass.data
-        await self._async_preload_history()
         watched = {v for k, v in self.entry.data.items()
                    if k.endswith("_entity") and k != "light_entity" and v}
         watched.update(self.light_targets)
@@ -80,6 +79,8 @@ class InsectCoordinator(DataUpdateCoordinator):
         self.stop_unsub = self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self._async_stop)
         if self.hass.state is not CoreState.running:
             self.start_unsub = self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, self._async_started)
+        else:
+            self._async_start_preload()
         await self.async_tick()
 
     @callback
@@ -249,25 +250,52 @@ class InsectCoordinator(DataUpdateCoordinator):
 
     async def _async_started(self, _event):
         self.start_unsub = None
-        if not self.recorder_available_at_setup:
-            async with self.lock:
-                if not self.closed:
-                    await self._async_preload_history()
+        self._async_start_preload()
         await self.async_tick()
 
-    async def _async_preload_history(self):
-        imported = await async_preload(
-            self.hass, self.entry.data["temperature_entity"], self.history,
-            dt_util.utcnow(), self.settings["max_age_minutes"],
+    @callback
+    def _async_start_preload(self):
+        if self.closed or self.preload_task is not None or DATA_INSTANCE not in self.hass.data:
+            return
+        now = dt_util.utcnow()
+        start = now - timedelta(days=14)
+        end = next((datetime.fromtimestamp(stamp, timezone.utc) for stamp, _ in self.history.samples
+                    if start.timestamp() <= stamp <= now.timestamp()), now)
+        stats = self.history.stats(now.timestamp())
+        if end - start <= timedelta(minutes=1) or (stats.coverage7 >= .70 and stats.coverage14 >= .70):
+            return
+        self.preload_task = self.hass.async_create_background_task(
+            self._async_preload_history(start, end), "Insect Activity Recorder backfill",
         )
-        if imported:
+
+    async def _async_preload_history(self, start, end):
+        samples = await async_read_history(
+            self.hass, self.entry.data["temperature_entity"], start, end,
+            self.settings["max_age_minutes"],
+        )
+        if not samples:
+            return
+        async with self.lock:
+            if self.closed:
+                return
+            now = dt_util.utcnow()
+            cutoff = (now - timedelta(days=14)).timestamp()
+            existing = [sample for sample in self.history.samples if cutoff <= sample[0] <= now.timestamp()]
+            limit = existing[0][0] if existing else end.timestamp()
+            imported = [sample for sample in samples if cutoff <= sample[0] < limit]
+            if not any(value is not None for _, value in imported):
+                return
+            self.history.samples = imported + existing
             await self.store.async_save(self._payload())
+        await self.async_tick()
 
     async def async_shutdown(self):
         async with self.lock:
             if self.closed:
                 return
             self.closed = True
+            if self.preload_task and not self.preload_task.done():
+                self.preload_task.cancel()
             for unsub in self.unsubs:
                 unsub()
             self.unsubs.clear()

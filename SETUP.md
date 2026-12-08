@@ -45,7 +45,7 @@ lights:
 
 `examples/dashboard.yaml` uses stock cards. Replace all `YOUR_...` entity IDs with those created on the Insect Activity device page. Generated IDs may have suffixes if names already exist. The index has attributes containing factors, input weather, recent freeze age, and the latest observation.
 
-The observation buttons are deliberate manual records. No bugs observed around an unlit light is weak evidence about attraction to a lit light. Record consistently and compare the snapshot to the index before adjusting sensitivity. On setup the integration can preload up to 14 days of recorded temperatures from the selected source. Check the coverage in the card to see what was available. Without sufficient Recorder data, the 70% gates typically take about ten days of uninterrupted sampling. A current valid temperature is always required for on permission.
+The observation buttons are deliberate manual records. No bugs observed around an unlit light is weak evidence about attraction to a lit light. Record consistently and compare the snapshot to the index before adjusting sensitivity. After startup the integration can preload up to 14 days of recorded temperatures from the selected source. If Recorder is slow to start or read the history, the card may show warm-up until backfill finishes. Without sufficient Recorder data, the 70% gates typically take about ten days of uninterrupted sampling. A current valid temperature is always required for on permission.
 
 ## Troubleshooting
 
