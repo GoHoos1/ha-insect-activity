@@ -1,10 +1,30 @@
 """Insect activity estimates and opt-in local light control."""
 
+from pathlib import Path
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.start import async_at_started
 
-from .const import PLATFORMS
+from .const import DOMAIN, PLATFORMS, VERSION
 from .coordinator import InsectCoordinator
+
+CARD_PATH = f"/{DOMAIN}/card.js"
+
+
+async def async_register_card(hass):
+    """Serve the bundled card once per HA process when the dashboard is available."""
+    key = f"{DOMAIN}_card_registered"
+    if key in hass.data or "frontend" not in hass.config.components:
+        return
+    from homeassistant.components.frontend import add_extra_js_url
+    from homeassistant.components.http import StaticPathConfig
+
+    await hass.http.async_register_static_paths([
+        StaticPathConfig(CARD_PATH, str(Path(__file__).with_name("card.js")), False)
+    ])
+    add_extra_js_url(hass, f"{CARD_PATH}?v={VERSION}")
+    hass.data[key] = True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -12,6 +32,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.runtime_data = coordinator
     await coordinator.async_initialize()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    if "frontend" in hass.config.components or hass.is_running:
+        await async_register_card(hass)
+    else:
+        entry.async_on_unload(async_at_started(hass, async_register_card))
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
 

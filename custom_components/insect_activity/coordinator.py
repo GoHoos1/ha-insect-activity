@@ -12,11 +12,13 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import (
     async_track_state_change_event, async_track_time_change, async_track_time_interval,
 )
+from homeassistant.helpers.recorder import DATA_INSTANCE
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .const import DEFAULTS, DOMAIN, STORAGE_VERSION
+from .backfill import async_preload
 from .model import TemperatureHistory, estimate, low_activity, numeric, schedule_open, temperature_c, wind_mps
 from .solar import dusk_at_angle
 from .targets import configured_targets, legacy_targets, own_switch_id
@@ -63,6 +65,8 @@ class InsectCoordinator(DataUpdateCoordinator):
         self.enabled = (stored.get("enabled") is True
                         and set(consent_targets) == set(self.light_targets))
         self.observations = stored.get("observations", [])[-100:]
+        self.recorder_available_at_setup = DATA_INSTANCE in self.hass.data
+        await self._async_preload_history()
         watched = {v for k, v in self.entry.data.items()
                    if k.endswith("_entity") and k != "light_entity" and v}
         watched.update(self.light_targets)
@@ -245,7 +249,19 @@ class InsectCoordinator(DataUpdateCoordinator):
 
     async def _async_started(self, _event):
         self.start_unsub = None
+        if not self.recorder_available_at_setup:
+            async with self.lock:
+                if not self.closed:
+                    await self._async_preload_history()
         await self.async_tick()
+
+    async def _async_preload_history(self):
+        imported = await async_preload(
+            self.hass, self.entry.data["temperature_entity"], self.history,
+            dt_util.utcnow(), self.settings["max_age_minutes"],
+        )
+        if imported:
+            await self.store.async_save(self._payload())
 
     async def async_shutdown(self):
         async with self.lock:

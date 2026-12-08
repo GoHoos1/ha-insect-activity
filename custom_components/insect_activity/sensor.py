@@ -2,7 +2,9 @@
 
 from homeassistant.components.sensor import SensorEntity, SensorDeviceClass, SensorStateClass
 from homeassistant.const import UnitOfTemperature
+from homeassistant.helpers import entity_registry
 
+from .const import DOMAIN
 from .entity import InsectEntity
 
 SENSORS = (
@@ -54,13 +56,19 @@ class InsectSensor(InsectEntity, SensorEntity):
     @property
     def extra_state_attributes(self):
         if self.key == "index":
-            return {key: self.coordinator.data.get(key) for key in (
+            attrs = {key: self.coordinator.data.get(key) for key in (
                 "factors", "temperature_c", "humidity", "wind_mps", "raining",
-                "freeze_age_days", "missing_optional", "last_observation")}
+                "freeze_age_days", "missing_optional", "last_observation", "confidence",
+                "mean7", "mean14", "coverage7", "coverage14", "warm_hours7")}
+            return {**attrs, "sensitivity": self.coordinator.settings["sensitivity"]}
         if self.key == "dusk_today":
             return {"dusk_elevation_degrees": self.coordinator.settings["dusk_elevation"]}
         if self.key == "control_status":
+            index_id = entity_registry.async_get(self.hass).async_get_entity_id(
+                "sensor", DOMAIN, f"{self.coordinator.entry.entry_id}_index"
+            )
             return {"error": self.coordinator.data.get("control_error"),
-                    "targets": self.coordinator.data.get("light_targets", [])}
+                    "targets": self.coordinator.data.get("light_targets", []),
+                    "insect_activity_index": index_id}
         return None
 

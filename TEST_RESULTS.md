@@ -80,3 +80,9 @@ Parsed every included YAML/JSON file. Home Assistant's own automation validator 
 - The local run did not include the remote HACS and hassfest checks. Repository metadata was completed separately.
 - The intended older API baseline is HA 2025.3; execution was on **2026.12.0 only**. Neither HA OS/Supervisor nor a physical hardware integration was exercised on this Windows test host.
 - No weather-provider historical import, real-property calibration, UI browser session, live light or public publishing was performed.
+
+## v0.1.5 validation
+
+On Home Assistant Core 2026.12.0 and Python 3.14.6, the full local suite passed **124 tests** with five upstream deprecation warnings. The backfill tests used representative Recorder states and a substituted Recorder query to test unit conversion, weather attributes, coverage, missing periods, persistence, startup order, and Recorder failure. The tests did not query a live Recorder database.
+
+The two JavaScript tests passed under Node 24. They checked card registration metadata and rendering from simulated Home Assistant states. The Python suite checked the card asset registration and the real entity registry link to the index. A live browser dashboard and physical lights were outside this run.

@@ -1,10 +1,10 @@
 # Insect Activity for Home Assistant
 
-<img src="custom_components/insect_activity/brand/icon.png" width="88" alt="Night Watch moth and crescent moon">
+<img src="custom_components/insect_activity/brand/icon.png" width="88" alt="Insect Activity moth and crescent moon">
 
 A local custom integration that estimates flying-insect activity near outdoor lights and can control one or more dedicated exterior lights or switches from dusk until a configurable cutoff (11 PM by default). This is an experimental heuristic, not a measured insect count or probability.
 
-**Current release: 0.1.4.** Select your own weather entities in setup. Automatic lighting is disabled by default.
+**Build v0.1.5.** Select your own weather entities in setup. Automatic lighting is disabled on new installations.
 
 ## Install through Home Assistant Marketplace (2026.11 and later)
 
@@ -24,6 +24,8 @@ A local custom integration that estimates flying-insect activity near outdoor li
 
 ## Manual install
 
+To test this build on an existing installation, back up Home Assistant, replace its `custom_components/insect_activity` folder with the one in this ZIP, and restart. Keep the existing integration entry so its entity IDs, history, targets, and settings are carried forward. Temporarily switch off Automatic lighting before upgrading if you want to review the backfilled score in monitoring mode first.
+
 1. Make a Home Assistant backup. Read [SETUP.md](SETUP.md) for the configuration and [ROLLBACK.md](ROLLBACK.md) for removal.
 2. Extract the download. Copy **only** `custom_components/insect_activity` into the `custom_components` directory under your HA configuration directory, usually `/config`. The result must be `/config/custom_components/insect_activity/manifest.json`, not a second nested `custom_components` folder.
 3. Restart Home Assistant. In **Settings → Devices & services → Add integration**, search for **Insect Activity**. Refresh the browser if it does not appear.
@@ -35,7 +37,11 @@ Use HA 2025.3 or newer as the intended API baseline. See [TEST_RESULTS.md](TEST_
 
 ## Optional dashboard
 
-The [stock-card example](examples/dashboard.yaml) includes a score gauge, a 72-hour trend, history coverage, today’s dusk time, lighting status and observation buttons. Version 0.1.2 adds the Night Watch moth artwork and matching stock icons. Local brand images are shown by HA 2026.3 and newer; icons for uninstalled Marketplace listings depend on Home Assistant’s public catalog. It is not installed automatically. Add it as a Manual card and substitute the entity IDs from the Insect Activity device page; no custom card or extra frontend resource is needed.
+After updating to v0.1.5, restart Home Assistant and refresh your browser. Choose **Edit dashboard → Add card → Insect Activity**. The bundled card finds the integration and displays the actual light states, controller status, index, and all eight factors. Sensitivity and changes to the integration’s light targets update automatically. To display additional lights from separate automations, add their entity IDs under `lights:` in the card’s YAML editor. The card itself only displays states.
+
+The [Markdown card example](examples/insect_activity_card.yaml) remains available for v0.1.4.
+
+The [dashboard example](examples/dashboard.yaml) includes a gauge, activity history, today’s dusk time, and observation buttons.
 
 From v0.1.1, the configured entry is listed under **Settings → Devices & services → Integrations**. Upgrade in place; do not remove and re-add the integration. A Home Assistant restart after upgrading may be required for the new manifest type to load.
 
@@ -52,7 +58,7 @@ From v0.1.1, the configured entry is listed under **Settings → Devices & servi
 - Two buttons record **Bugs observed** and **No bugs observed**, including the score and weather snapshot. The most recent 100 records persist locally; they do not automatically train or change the model.
 - A stock Home Assistant dashboard example, and an optional automation for users who prefer to keep control in YAML.
 
-The integration collects its own history after installation; it does **not** silently treat existing Recorder averages as full weather history, request historical weather forecasts, or backfill from your weather provider. It can run without Recorder. Scores and entity charts use HA's normal Recorder configuration if enabled.
+On setup, the integration can preload up to 14 days from Recorder for the selected outdoor temperature source. It uses recorded sensor or weather states, with short gaps bounded by two Recorder entries. Sparse history, excluded sensors and older purged records can leave coverage below the 70% thresholds. Live sampling continues with or without Recorder. Almanac averages and hourly summaries are excluded because they can obscure observed freezes and hours above the warm threshold.
 
 ## What enabling control means
 

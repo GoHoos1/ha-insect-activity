@@ -13,7 +13,7 @@ ROOT = Path(__file__).parents[1]
 def test_all_json_and_yaml_parse():
     json_files = list(ROOT.rglob("*.json"))
     yaml_files = list(ROOT.rglob("*.yaml"))
-    assert len(json_files) == 4 and len(yaml_files) == 4
+    assert len(json_files) == 4 and len(yaml_files) == 5
     for path in json_files:
         assert isinstance(json.loads(path.read_text(encoding="utf-8")), dict)
     for path in yaml_files:
@@ -46,7 +46,7 @@ async def test_test_target_passes_ha_template_validation(env):
     assert result["template"]
 
 
-def test_night_watch_brand_png_sizes():
+def test_insect_activity_brand_png_sizes():
     brand = ROOT / "custom_components" / "insect_activity" / "brand"
     for name, size in (("icon.png", 128), ("icon@2x.png", 256)):
         png = (brand / name).read_bytes()

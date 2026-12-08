@@ -314,9 +314,8 @@ async def test_cold_restart_reads_disk_in_separate_ha_instance(env):
 @pytest.mark.parametrize("local_hour", [0, 5, 23])
 async def test_restart_enabled_outside_schedule_only_turns_off(env, local_hour):
     c = await coordinator(env)
-    c.enabled = True
-    await c.store.async_save(c._payload())
     await c.async_shutdown()
+    await c.store.async_save({**c._payload(), "enabled": True})
     env.clock.now = datetime(2026, 12, 5, local_hour,
                              tzinfo=timezone(timedelta(hours=-5))).astimezone(timezone.utc)
     inputs(env, light_state="on")

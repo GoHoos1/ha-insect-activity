@@ -1,0 +1,89 @@
+type: markdown
+title: Insect Activity
+content: |
+  {# Change IDs here if Home Assistant generated different names. #}
+  {% set index = 'sensor.insect_activity_index' %}
+  {% set status = 'sensor.insect_activity_lighting_status' %}
+  {% set history = 'sensor.insect_activity_history_status' %}
+  {% set mean7 = 'sensor.insect_activity_temperature_7_day_mean' %}
+  {% set mean14 = 'sensor.insect_activity_temperature_14_day_mean' %}
+  {% set coverage7 = 'sensor.insect_activity_history_coverage_7_days' %}
+  {% set coverage14 = 'sensor.insect_activity_history_coverage_14_days' %}
+  {% set warm7 = 'sensor.insect_activity_warm_hours_7_days' %}
+  {# Add entity IDs here only to display lights that this integration does not manage. #}
+  {% set extra_lights = [] %}
+  {# On v0.1.4, enter the current Activity sensitivity multiplier from Configure. #}
+  {% set sensitivity = 1.0 %}
+
+  {% set lighting_labels = {
+    'outside_schedule': 'Outside the lighting window',
+    'insects_or_settling': 'Waiting for low activity to settle',
+    'monitoring_only': 'Automatic lighting is off',
+    'light_allowed': 'Automatic lighting is allowed',
+    'temperature_unavailable': 'Outdoor temperature unavailable',
+    'no_light_selected': 'No automatic lighting target selected'
+  } %}
+  {% set score = states(index) %}
+  {% set targets = ((state_attr(status, 'targets') or []) + extra_lights) | unique | list %}
+  {% set lights = {'on': 'On', 'off': 'Off', 'unavailable': 'Unavailable', 'unknown': 'Unknown'} %}
+  {% set factors = state_attr(index, 'factors') or {} %}
+  {% set temp = state_attr(index, 'temperature_c') %}
+  {% set wind = state_attr(index, 'wind_mps') %}
+  {% set humidity = state_attr(index, 'humidity') %}
+  {% set rain = state_attr(index, 'raining') %}
+  {% set freeze_age = state_attr(index, 'freeze_age_days') %}
+  {% set warming = is_state(history, 'warming_up') %}
+  {% set fahrenheit = state_attr(mean7, 'unit_of_measurement') == '°F' %}
+  {% macro reading(entity) -%}
+    {%- if has_value(entity) -%}
+      {{ states(entity, with_unit=true) }}
+    {%- else -%}—{%- endif -%}
+  {%- endmacro %}
+  {% macro factor(key) -%}
+    {%- if key in factors -%}×{{ '%.3f' | format(factors[key]) }}{%- else -%}—{%- endif -%}
+  {%- endmacro %}
+
+  ### Light status
+  {% for target in targets -%}
+  - {{ (state_attr(target, 'friendly_name') or target) | e | replace('\n', ' ') }} · **{{ lights.get(states(target), 'Unknown') }}**
+  {% else -%}
+  No lights to display. Select a target in the integration or add one to `extra_lights` above.
+  {% endfor %}
+
+  **Controller** · {{ lighting_labels.get(states(status), 'Status unavailable') }}
+  {% if state_attr(status, 'error') %}
+  **Control issue** · {{ state_attr(status, 'error') | e | replace('\n', ' ') }}
+  {% endif %}
+
+  ### Insect index
+  {% if is_number(score) %}
+  {% set value = score | float %}
+  {% set level = 'Minimal' if value < 10 else 'Low' if value < 25 else 'Moderate' if value < 50 else 'High' %}
+  **{{ score }} / 100** · {{ level }} estimated activity
+  {% else %}
+  **Index unavailable.** Factor values will appear when the integration has a valid outdoor temperature.
+  {% endif %}
+
+  {% if warming %}
+  **History is still building.** Both windows need 70% coverage. Until then, the model uses a conservative population estimate and skips persistence and freeze discounts.
+  {% endif %}
+
+  ### How the index is calculated
+  | Factor | Multiplier |
+  | :-- | --: |
+  | Flight temperature{% if temp is number %} · {{ ((temp * 1.8 + 32) if fahrenheit else temp) | round(1) }} {{ '°F' if fahrenheit else '°C' }}{% endif %} | {{ factor('flight') }} |
+  | Population · season and recent warmth | {{ factor('population') }} |
+  | Persistence · sustained warmth | {{ factor('persistence') }} |
+  | Recent freeze · {% if warming %}waiting for history{% elif freeze_age is number %}{{ freeze_age | round(1) }} days ago{% elif not is_number(score) %}unavailable{% else %}none observed{% endif %} | {{ factor('recent_freeze') }} |
+  | Wind · {% if wind is number %}{{ wind | round(1) }} m/s{% else %}no current reading{% endif %} | {{ factor('wind') }} |
+  | Humidity · {% if humidity is number %}{{ humidity | round(0) | int }}%{% else %}no current reading{% endif %} | {{ factor('humidity') }} |
+  | Rain · {{ 'raining' if rain is sameas true else 'dry' if rain is sameas false else 'no current reading' }} | {{ factor('rain') }} |
+  | Sensitivity · set in Configure | ×{{ '%.2f' | format(sensitivity) }} |
+
+  **Seasonal baseline** · {{ factor('season') }} feeds into Population.
+
+  **7 days** · {{ reading(mean7) }} mean · {{ reading(coverage7) }} coverage · {{ reading(warm7) }} at or above 12 °C (54 °F)
+
+  **14 days** · {{ reading(mean14) }} mean · {{ reading(coverage14) }} coverage
+
+  The index multiplies 100 by the eight factors in the table and caps the result at 100. Displayed factors are rounded. A multiplier of ×1.000 leaves the score unchanged.

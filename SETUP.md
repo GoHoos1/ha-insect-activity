@@ -21,7 +21,7 @@ An unknown/unavailable source may be selected during setup. Runtime control rema
 1. Back up HA and copy the integration folder as described in README.
 2. Restart; add **Insect Activity** under Devices & services. Select your weather entities first; choose light targets in **Configure** after installation.
 3. Verify HA's **location, latitude and timezone**. Seasons use latitude, scheduling uses HA's local clock, and `sun.sun` supplies solar elevation. The Sun integration is a declared dependency.
-4. Open the integration's device page. Confirm the current score and temperature attributes make sense. History coverage starts near 0%; it must not show 100% immediately.
+4. Open the integration's device page. Confirm the current score and temperature attributes make sense. Initial history coverage depends on how much eligible temperature history Recorder has for your chosen source.
 5. Configure defaults or tune them using **Configure**. Default: threshold 25, hysteresis 10, sensitivity 1, dusk −6°, cutoff 23:00, source age 180 minutes, settling 10 minutes. Any local cutoff is allowed. Midnight through noon ends the previous evening’s window the next day; the sun-angle condition can end it sooner. Add the **Dusk today** timestamp sensor to a dashboard to see today’s estimated solar eligibility.
 6. For a no-hardware control check on your own test HA, use the test switch in `examples/test_target.yaml`. Keep Automatic lighting off until the target is verified. The packaged automated tests use captured HA service calls and never a real device.
 7. Choose targets with **Configure → Outdoor lights and switches**, then enable **Automatic lighting** only when ready for it to control the selected dedicated targets. That switch persists across restarts. It will issue off commands when outside the schedule even if the target was manually on.
@@ -35,9 +35,17 @@ An unknown/unavailable source may be selected during setup. Runtime control rema
 
 ## Dashboard
 
+In v0.1.5, open **Edit dashboard → Add card → Insect Activity** after restarting Home Assistant and refreshing your browser. The bundled card discovers the integration and its configured lights. To include a light managed by a separate automation, add it to the optional `lights` list in the card YAML.
+
+```yaml
+type: custom:insect-activity-card
+lights:
+  - light.example_porch
+```
+
 `examples/dashboard.yaml` uses stock cards. Replace all `YOUR_...` entity IDs with those created on the Insect Activity device page. Generated IDs may have suffixes if names already exist. The index has attributes containing factors, input weather, recent freeze age, and the latest observation.
 
-The observation buttons are deliberate manual records. No bugs observed around an unlit light is weak evidence about attraction to a lit light. Record consistently and compare the snapshot to the index before adjusting sensitivity. History normally reaches the model's 70% coverage gates after about ten days of uninterrupted collection; coverage and means remain available during warm-up. A current valid temperature is always required for on permission.
+The observation buttons are deliberate manual records. No bugs observed around an unlit light is weak evidence about attraction to a lit light. Record consistently and compare the snapshot to the index before adjusting sensitivity. On setup the integration can preload up to 14 days of recorded temperatures from the selected source. Check the coverage in the card to see what was available. Without sufficient Recorder data, the 70% gates typically take about ten days of uninterrupted sampling. A current valid temperature is always required for on permission.
 
 ## Troubleshooting
 
