@@ -2,8 +2,8 @@
 
 DOMAIN = "insect_activity"
 NAME = "Insect Activity"
-VERSION = "0.1.7"
-PLATFORMS = ["sensor", "binary_sensor", "switch", "button"]
+VERSION = "0.1.8"
+PLATFORMS = ["sensor", "binary_sensor", "switch"]
 DEFAULTS = {
     "threshold": 25.0,
     "hysteresis": 10.0,

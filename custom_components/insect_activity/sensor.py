@@ -58,7 +58,7 @@ class InsectSensor(InsectEntity, SensorEntity):
         if self.key == "index":
             attrs = {key: self.coordinator.data.get(key) for key in (
                 "factors", "temperature_c", "humidity", "wind_mps", "raining",
-                "freeze_age_days", "missing_optional", "last_observation", "confidence",
+                "freeze_age_days", "missing_optional", "confidence",
                 "mean7", "mean14", "coverage7", "coverage14", "warm_hours7")}
             return {**attrs, "sensitivity": self.coordinator.settings["sensitivity"]}
         if self.key == "confidence":

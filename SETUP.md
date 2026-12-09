@@ -28,8 +28,8 @@ An unknown/unavailable source may be selected during setup. Runtime control rema
 
 ### Changes and manual use
 
-- Use **Configure → Outdoor lights and switches** to change light targets. History and observations are preserved, but changing the target set pauses Automatic lighting. Enable it again to approve the new set. Removed targets keep their last physical state. Use **Reconfigure** only for weather source changes, which clear history and observations and turn Automatic lighting off.
-- Tuning options reload the integration, preserve history and observations, and restart the settling period. Automatic lighting remains enabled for tuning changes that keep the same target set. No on permission is restored merely from a previously low score.
+- Use **Configure → Outdoor lights and switches** to change light targets. Changing the target set preserves temperature history and pauses Automatic lighting. Enable it again to approve the new set. Removed targets keep their last physical state. Use **Reconfigure** for weather source changes, which clear temperature history and turn Automatic lighting off.
+- Tuning options reload the integration, preserve temperature history, and restart the settling period. Automatic lighting remains enabled for tuning changes that keep the same target set. No on permission is restored merely from a previously low score.
 - Disable **Automatic lighting** for manual operation. Disabling leaves the current physical light state unchanged.
 - Use `examples/automation.yaml` to follow **Lighting permitted** from your own YAML automation. The sensor does not depend on selected targets or the Automatic lighting switch. You can use both methods on distinct lights; do not run two controllers against the same light.
 
@@ -43,9 +43,11 @@ lights:
   - light.example_porch
 ```
 
-`examples/dashboard.yaml` uses stock cards. Replace all `YOUR_...` entity IDs with those created on the Insect Activity device page. Generated IDs may have suffixes if names already exist. The index has attributes containing factors, input weather, recent freeze age, and the latest observation.
+`examples/dashboard.yaml` uses stock cards. Replace all `YOUR_...` entity IDs with those created on the Insect Activity device page. Generated IDs may have suffixes if names already exist. The index has attributes containing factors, input weather, and recent freeze age.
 
-The observation buttons are deliberate manual records. No bugs observed around an unlit light is weak evidence about attraction to a lit light. Record consistently and compare the snapshot to the index before adjusting sensitivity. After startup the integration can preload up to 14 days of recorded temperatures from the selected source. If Recorder is slow to start or read the history, the card may show warm-up until backfill finishes. Without sufficient Recorder data, the 70% gates typically take about ten days of uninterrupted sampling. A current valid temperature is always required for on permission.
+If you added the retired **Bugs observed** or **No bugs observed** cards manually, remove them in **Edit dashboard** after upgrading. The integration removes its button entities on upgrade. The bundled card has expandable explanations on each factor.
+
+After startup the integration can preload up to 14 days of recorded temperatures from the selected source. If Recorder is slow to start or read the history, the card may show warm-up until backfill finishes. Without sufficient Recorder data, the 70% gates typically take about ten days of uninterrupted sampling. A current valid temperature is always required for on permission.
 
 ## Troubleshooting
 

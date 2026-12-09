@@ -122,7 +122,7 @@ class InsectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors = validate_sources(self.hass, user_input)
             if not errors:
                 # Keep the legacy target until it is explicitly replaced in Configure.
-                # Only changes to weather inputs clear observations/history.
+                # Only changes to weather inputs clear their temperature history.
                 data = {key: value for key, value in user_input.items() if key != "light_entity"}
                 if "light_entity" in entry.data:
                     data["light_entity"] = entry.data["light_entity"]

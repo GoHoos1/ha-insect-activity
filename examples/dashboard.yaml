@@ -31,10 +31,6 @@ cards:
         icon: mdi:lightbulb-on-outline
       - entity: switch.YOUR_INSECT_ACTIVITY_AUTOMATIC_LIGHTING
         icon: mdi:lightbulb-auto
-      - entity: button.YOUR_INSECT_ACTIVITY_BUGS_OBSERVED
-        icon: mdi:bug-check-outline
-      - entity: button.YOUR_INSECT_ACTIVITY_NO_BUGS_OBSERVED
-        icon: mdi:bug-stop-outline
   - type: history-graph
     title: Recent activity estimate
     hours_to_show: 72

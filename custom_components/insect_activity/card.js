@@ -13,6 +13,44 @@ const measurement = (value, unit, digits = 1) =>
   Number.isFinite(value) ? `${value.toFixed(digits)}${unit}` : '—';
 const multiplier = value => Number.isFinite(value) ? `×${value.toFixed(3)}` : '—';
 
+const mothStudy = ['Jonason et al. (2014) · moth light traps', 'https://doi.org/10.1371/journal.pone.0092453'];
+const diapauseStudy = ['Field and lab study (2022) · mosquito winter dormancy', 'https://doi.org/10.1038/s42003-022-04276-x'];
+const rainStudy = ['Holyoak et al. (1997) · weather and moth catches', 'https://www.des.ucdavis.edu/faculty/holyoak/MHpubs/Holyoak_et_al_Ent_Exp_Appl_1997.pdf'];
+const explanations = {
+  'Flight temperature': {
+    summary: 'The original central Virginia lighting plan used about 45 °F as a practical starting point for low activity. The model uses 44.6 °F (7 °C) as its zero point and ramps to full flight suitability at 75.2 °F (24 °C), a warm-evening reference that caps the effect of rising temperature. A field study caught more moths on warmer nights, and some winter moths fly near freezing. The exact endpoints were chosen for this model.',
+    sources: [mothStudy, ['USDA research proceedings · cold-weather moth flight', 'https://www.nrs.fs.usda.gov/pubs/gtr/gtr_nrs-p-75.pdf#page=96']],
+  },
+  Population: {
+    summary: 'Short days and cool temperatures promote winter dormancy in Culex mosquitoes. The model keeps a small winter baseline (×0.08) to allow for cold-active species and reaches ×1 in summer. Only hours at 53.6 °F (12 °C) or warmer accrue toward the 96-hour warm-spell target. A single warm day can fill at most a quarter of that target. Even sustained warmth can lift the winter baseline only as high as ×0.65. These are model defaults.',
+    sources: [diapauseStudy, mothStudy],
+  },
+  Persistence: {
+    summary: 'The past week gets 60% of the warmth weighting to respond to a sustained change. The two-week mean gets 40% to carry earlier conditions through a brief thaw. The two windows overlap. Each mean scales from 41 °F (5 °C), representing prolonged cold, to 68 °F (20 °C), representing sustained warmth. A ×0.25 floor keeps cold history from zeroing the score. Research supports the role of temperature in development. The exact scales and weights are model defaults.',
+    sources: [['Rueda et al. (1990) · temperature and mosquito development', 'https://academic.oup.com/jme/article-abstract/27/5/892/1024884']],
+  },
+  'Recent freeze': {
+    summary: '32 °F (0 °C) marks the freezing point of water and gives the model a practical weather signal. The initial ×0.55 allows for a substantial short-term reduction while retaining possible activity. The discount fades over the same one-week window used to look for a freeze. Some mosquito eggs survive subfreezing exposure, and the exact discount and duration are model defaults.',
+    sources: [['Cold-exposure experiment (2020) · mosquito egg survival', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7140351/']],
+  },
+  Wind: {
+    summary: 'The 1.5 m/s lower bound leaves light breezes undiscounted. The factor ramps down through stronger wind and stops at ×0.70 at 8 m/s (about 18 mph) to keep a weather sensor reading from dominating the score near a sheltered light. One study found a wind effect in moth bait traps and no detectable effect in its light traps. The bounds and cap are model defaults.',
+    sources: [['Yela & Holyoak (1997) · wind and moth catches', 'https://doi.org/10.1093/ee/26.6.1283']],
+  },
+  Humidity: {
+    summary: '40% and 90% relative humidity bracket the model’s dry-to-very-humid range. The model gives more humid air a small upward adjustment and caps the effect at 5% in either direction. Studies disagree on the direction, so the adjustment is intentionally weak. Both the direction and the endpoints are model defaults.',
+    sources: [mothStudy],
+  },
+  Rain: {
+    summary: 'The 15% discount (×0.85) treats present rain as one reason to expect lower activity while leaving the other factors in charge of most of the score. One field study found fewer catches on rainy days for 11 of 20 moth species, and mosquitoes can survive raindrop collisions. The exact discount is a model default.',
+    sources: [rainStudy, ['Dickerson et al. (2012) · insect flight in rain', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC3382494/']],
+  },
+  Sensitivity: {
+    summary: 'This is your tuning setting. ×1.0 leaves the score as calculated. ×1.2 raises it by 20% before the 100-point cap, so the light is less likely to turn on. Sensitivity is a preference you set in Configure.',
+    sources: [['Insect Activity model guide · score formula', 'https://github.com/GoHoos1/ha-insect-activity/blob/main/MODEL.md#formula']],
+  },
+};
+
 class InsectActivityCard extends HTMLElement {
   static getStubConfig() { return {}; }
   getCardSize() { return 9; }
@@ -55,6 +93,7 @@ class InsectActivityCard extends HTMLElement {
     const temperature = value => Number.isFinite(value)
       ? measurement(fahrenheit ? value * 1.8 + 32 : value, fahrenheit ? ' °F' : ' °C') : '—';
     const root = this.shadowRoot ?? this.attachShadow({ mode: 'open' });
+    const expanded = new Set(Array.from(root.querySelectorAll('details[open]'), detail => detail.getAttribute('data-factor')));
     const card = document.createElement('ha-card');
     card.header = 'Insect Activity';
     const body = this.add(card, 'div', null, 'body');
@@ -104,6 +143,7 @@ class InsectActivityCard extends HTMLElement {
     }
 
     this.add(body, 'h3', 'What makes up the index');
+    this.add(body, 'p', 'Select a factor for its explanation and sources.', 'muted');
     const table = this.add(body, 'table');
     const heading = this.add(table, 'thead');
     const head = this.add(heading, 'tr');
@@ -123,8 +163,20 @@ class InsectActivityCard extends HTMLElement {
     ];
     for (const [name, detail, value] of breakdown) {
       const row = this.add(rows, 'tr');
-      const cell = this.add(row, 'th', name);
+      const cell = this.add(row, 'th');
       cell.setAttribute('scope', 'row');
+      const more = this.add(cell, 'details');
+      more.setAttribute('data-factor', name);
+      more.open = expanded.has(name);
+      this.add(more, 'summary', name);
+      this.add(more, 'p', explanations[name].summary, 'explanation');
+      const references = this.add(more, 'ul', null, 'sources');
+      for (const [label, url] of explanations[name].sources) {
+        const link = this.add(this.add(references, 'li'), 'a', label);
+        link.setAttribute('href', url);
+        link.setAttribute('target', '_blank');
+        link.setAttribute('rel', 'noopener noreferrer');
+      }
       this.add(cell, 'small', detail, 'muted');
       this.add(row, 'td', multiplier(value));
     }
@@ -157,8 +209,14 @@ class InsectActivityCard extends HTMLElement {
       table { width: 100%; border-collapse: collapse; }
       th, td { text-align: start; padding: 7px 0; border-bottom: 1px solid var(--divider-color); }
       td, thead th:last-child { text-align: end; white-space: nowrap; }
+      td { vertical-align: top; }
       tbody th { padding-inline-end: 8px; }
       small { display: block; font-weight: normal; }
+      summary { cursor: pointer; color: var(--primary-text-color); }
+      summary:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+      .explanation, .sources { font-weight: normal; font-size: .9rem; }
+      .sources { margin: 6px 0; padding-inline-start: 18px; }
+      .sources a { color: var(--link-text-color, var(--primary-color)); }
       .history { font-size: .9rem; }
     `;
     return style;

@@ -4,6 +4,7 @@ from pathlib import Path
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry
 from homeassistant.helpers.start import async_at_started
 
 from .const import DOMAIN, PLATFORMS, VERSION
@@ -32,6 +33,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.runtime_data = coordinator
     await coordinator.async_initialize()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    registry = entity_registry.async_get(hass)
+    for key in ("bugs_observed", "no_bugs_observed"):
+        entity_id = registry.async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_{key}")
+        if entity_id is not None:
+            registry.async_remove(entity_id)
     if "frontend" in hass.config.components or hass.is_running:
         await async_register_card(hass)
     else:

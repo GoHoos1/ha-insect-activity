@@ -20,7 +20,7 @@
       },
       "reconfigure": {
         "title": "Change weather sensors",
-        "description": "Changing weather sources clears their old history and observations and disables Automatic lighting. To change lights without resetting history, use Configure.",
+        "description": "Changing weather sources clears their old temperature history and disables Automatic lighting. To change lights without resetting history, use Configure.",
         "data": {
           "temperature_entity": "Outdoor temperature sensor or weather entity",
           "humidity_entity": "Outdoor humidity sensor (optional)",
@@ -58,7 +58,7 @@
           "climate": "Climate baseline"
         },
         "data_description": {
-          "light_targets": "Optional. Changing this list keeps weather history and observations, but turns Automatic lighting off until you enable it again. Removed targets keep their last physical state.",
+          "light_targets": "Optional. Changing this list keeps weather history, but turns Automatic lighting off until you enable it again. Removed targets keep their last physical state.",
           "threshold": "Default 25 on a 0 to 100 activity scale.",
           "hysteresis": "Default 10: permission revokes at 35. Threshold plus hysteresis must be at most 100.",
           "sensitivity": "Default 1; 1.2 increases estimated activity by 20 percent.",

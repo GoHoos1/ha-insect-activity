@@ -6,10 +6,16 @@ class Element {
   append(child) { this.children.push(child); }
   replaceChildren(...children) { this.children = children; }
   setAttribute(name, value) { (this.attributes ??= {})[name] = value; }
+  getAttribute(name) { return this.attributes?.[name]; }
+  querySelectorAll(selector) {
+    assert.equal(selector, 'details[open]');
+    return this.all('details').filter(detail => detail.open);
+  }
   attachShadow() { return this.shadowRoot = new Element('shadow-root'); }
   set textContent(text) { this.text = text; }
   get textContent() { return [this.text, ...this.children.map(child => child.textContent)].join(' '); }
   find(tag) { return this.tag === tag ? this : this.children.map(child => child.find(tag)).find(Boolean); }
+  all(tag) { return [...(this.tag === tag ? [this] : []), ...this.children.flatMap(child => child.all(tag))]; }
 }
 
 const registered = new Map();
@@ -43,7 +49,7 @@ test('picker registration and read-only rendering with renamed entities and actu
   assert.match(text, /Automatic lighting is allowed/);
   assert.match(text, /0 \/ 100/);
   assert.match(text, /32.0 °F/);
-  assert.match(text, /Sensitivity +Configured multiplier ×1.250/);
+  assert.match(text, /Configured multiplier ×1.250/);
   assert.match(text, /Seasonal baseline ×0.100/);
   assert.match(text, /Dry/);
   assert.equal(card.shadowRoot.find('meter').attributes.value, '0');
@@ -76,4 +82,20 @@ test('shows import progress and replaces it with the import result', () => {
   });
   card.hass = hass;
   assert.match(card.shadowRoot.textContent, /History import · Added 187 minutes from Recorder/);
+});
+
+test('all eight explanations have sources and an open factor survives a weather update', () => {
+  const card = new Card();
+  card.setConfig({});
+  card.hass = home();
+  const details = card.shadowRoot.all('details');
+  assert.equal(details.length, 8);
+  assert.match(details[0].textContent, /Virginia lighting plan.*45 °F.*44\.6 °F.*75\.2 °F.*warm-evening reference/);
+  assert.match(details[1].textContent, /96-hour warm-spell target.*at most a quarter/);
+  assert.ok(details.every(detail => detail.find('summary') && detail.find('a').getAttribute('href').startsWith('https://')));
+  details[0].open = true;
+  card.hass = home('20');
+  const updated = card.shadowRoot.all('details');
+  assert.equal(updated[0].open, true);
+  assert.equal(updated[1].open, false);
 });

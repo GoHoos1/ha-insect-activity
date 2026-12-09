@@ -4,7 +4,7 @@
 
 A local custom integration that estimates flying-insect activity near outdoor lights and can control one or more dedicated exterior lights or switches from dusk until a configurable cutoff (11 PM by default). This is an experimental heuristic, not a measured insect count or probability.
 
-**Build v0.1.7.** Select your own weather entities in setup. Automatic lighting is disabled on new installations.
+**Build v0.1.8.** Select your own weather entities in setup. Automatic lighting is disabled on new installations.
 
 ## Install through Home Assistant Marketplace (2026.11 and later)
 
@@ -41,7 +41,7 @@ After updating to v0.1.5, restart Home Assistant and refresh your browser. Choos
 
 The bundled card also shows whether Recorder is being read, how many minutes were added, or why backfill did not run. The same status and count appear as attributes on **History status**. The [Markdown card example](examples/insect_activity_card.yaml) remains available for v0.1.4.
 
-The [dashboard example](examples/dashboard.yaml) includes a gauge, activity history, today’s dusk time, and observation buttons.
+Select any of the eight factors in the bundled card for an explanation and source links. The [model guide](MODEL.md#why-each-factor-is-in-the-index) has expandable notes with more detail. The [stock dashboard example](examples/dashboard.yaml) includes a gauge, activity history, and today’s dusk time.
 
 From v0.1.1, the configured entry is listed under **Settings → Devices & services → Integrations**. Upgrade in place; do not remove and re-add the integration. A Home Assistant restart after upgrading may be required for the new manifest type to load.
 
@@ -55,14 +55,13 @@ From v0.1.1, the configured entry is listed under **Settings → Devices & servi
 - Reusable **Low activity**, **Lighting window**, and **Lighting permitted** binary sensors.
 - **Dusk today** shows the predicted time the descending Sun reaches your configured angle, using Home Assistant’s location and time zone. It is the earliest solar eligibility, not a promise that the light turns on.
 - Optional light control: default dusk is solar elevation −6°, cutoff 23:00 in HA's timezone, with score hysteresis and a low-activity settling period.
-- Two buttons record **Bugs observed** and **No bugs observed**, including the score and weather snapshot. The most recent 100 records persist locally; they do not automatically train or change the model.
 - A stock Home Assistant dashboard example, and an optional automation for users who prefer to keep control in YAML.
 
 After Home Assistant starts, the integration can preload up to 14 days from Recorder for the selected outdoor temperature source. The read runs in the background, one day at a time. Slow Recorder startup can delay backfill while live sampling and normal lighting evaluation continue. Sparse history, excluded sensors and purged records can leave coverage below 70%.
 
 ## What enabling control means
 
-Use only lights or switches dedicated to this controller. Do not let the built-in controller and a separate automation manage the same target. While **Automatic lighting** is enabled, manual changes can be reversed at the next event or one-minute evaluation. It turns selected targets off outside the schedule or when required data fails. The cutoff can be any local clock time. Midnight through noon is treated as the next day’s cutoff (for example, 1:30 AM lets the evening window continue past midnight). The solar-elevation guard still blocks lighting when it is too bright, including startup recovery. Changing the target list preserves weather history and observations, and pauses built-in control until you enable it again. Removed lights keep their last physical state. Changing weather sources through **Reconfigure** still resets their history and disables built-in control.
+Use only lights or switches dedicated to this controller. Do not let the built-in controller and a separate automation manage the same target. While **Automatic lighting** is enabled, manual changes can be reversed at the next event or one-minute evaluation. It turns selected targets off outside the schedule or when required data fails. The cutoff can be any local clock time. Midnight through noon is treated as the next day’s cutoff (for example, 1:30 AM lets the evening window continue past midnight). The solar-elevation guard still blocks lighting when it is too bright, including startup recovery. Changing the target list preserves weather history and pauses built-in control until you enable it again. Removed lights keep their last physical state. Changing weather sources through **Reconfigure** still resets their history and disables built-in control.
 
 **Lighting permitted** works even when no targets are selected or built-in control is off. You can use it in a Home Assistant automation for other lights on the same installation, or for all lights with the built-in switch off.
 

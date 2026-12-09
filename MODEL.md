@@ -4,11 +4,11 @@
 
 This is a heuristic risk score for nuisance flying insects around lights. It is not a weather forecast, species-specific phenology model, validated insect forecast, or probability. The prior conversation's central Virginia example supplies the temperate starting point. Numerical coefficients and thresholds below are engineering defaults to calibrate locally.
 
-Seasonal dormancy can depend on photoperiod, temperature and species, so one warm December day should not be treated as a summer population. However, winter warmth does not guarantee zero activity. Background: [UC mosquito biology manual](https://www.cdph.ca.gov/Programs/CID/DCDC/CDPH%20Document%20Library/VCTManual-BiologyControlofMosquitoesinCA.pdf), [Utah State winter insect ecology](https://extension.usu.edu/planthealth/files/up-newsletter/2011/UtahPests-Newsletter-winter11.pdf). These support the qualitative design, not the numerical score.
+Seasonal dormancy varies with day length, temperature, and species. A single warm December day carries less weight than sustained warmth. The expandable notes below explain the research and the assumptions used to turn it into a score.
 
 ## Observed history
 
-The integration samples valid temperature about once per minute into its own local HA storage. It retains approximately fourteen days. Means are weighted by the elapsed time each reading represents, not by the number of weather updates. Each interval is capped at 90 seconds; a missing reading terminates the preceding interval immediately. Outages are not interpolated. There is no historical API download, Recorder import, or claim that old history exists at initial installation.
+The integration samples valid temperature about once per minute into its own local HA storage and keeps approximately 14 days. Means are weighted by elapsed time. Each live interval is capped at 90 seconds and a missing reading ends it immediately.
 
 Coverage is valid observed seconds divided by the full 7- or 14-day window. At startup the integration can use Recorder to fill missing coverage. Each minute combines the observed portions of adjacent intervals, using time-weighted temperature. Only fully covered minutes count. Recorded rows must be at most 15 minutes apart, or the configured maximum source age if shorter. An unavailable or invalid reading ends coverage until another valid observation. Existing valid integration samples take precedence. Sparse Recorder history can therefore remain below the coverage threshold.
 
@@ -16,7 +16,85 @@ The history model requires at least 70% in **both** windows. Otherwise `History 
 
 The recent freeze is the latest observed sample at/below 0°C within seven days. It reduces the score temporarily and recovers over seven days. It is not an assertion that frost killed all insects. Warm hours are observed hours at/above 12°C over seven days; they gate the ability of a sustained winter warm spell to lift seasonal activity. Their partial coverage is not extrapolated to a whole week.
 
-History, control opt-in, and the latest 100 observation snapshots are saved in HA's `.storage/insect_activity.<entry_id>` via its storage helper. Weather is checkpointed about every five minutes and on graceful unload/stop; observations and control opt-in are saved immediately. A hard crash may lose the latest five minutes. Hysteresis permission and settling timers are deliberately not restored. Reconfiguration resets all three stored collections before loading a new source/target.
+The integration saves temperature history and lighting opt-in in HA's `.storage/insect_activity.<entry_id>`. It checkpoints temperature about every five minutes and on a graceful stop. It saves lighting opt-in immediately. The permission state and settling timer are reevaluated after restart. Reconfiguring the weather source clears its old history. Changing light targets preserves temperature history.
+
+## Why each factor is in the index
+
+Expand a factor to see why it is used, why the model uses those settings, and what the source measured. The studies support the general relationships. The precise settings implement the design choices below and have no field calibration for this installation.
+
+<details>
+<summary>Flight temperature</summary>
+
+The original central Virginia lighting plan started at about **45 °F** as a practical low-activity setting. The model uses **44.6 °F (7 °C)** for its zero point and **75.2 °F (24 °C)** as a warm-evening reference, above which further warming adds nothing to this factor. A steady ramp between them lets cool, mild, and warm evenings score differently. Moth light traps caught more individuals on warmer nights, and some winter moths can fly just above freezing. These studies give no universal cutoff or exact warm endpoint.
+
+[Jonason et al. (2014), moth light traps](https://doi.org/10.1371/journal.pone.0092453) · [USDA research proceedings, cold-weather moth flight](https://www.nrs.fs.usda.gov/pubs/gtr/gtr_nrs-p-75.pdf#page=96)
+
+</details>
+
+<details>
+<summary>Population and seasonal baseline</summary>
+
+Short days and cooler conditions contribute to winter dormancy in *Culex pipiens*. Moth catches also vary over the season. The temperate curve bottoms out at **×0.08** around mid-January in the Northern Hemisphere, leaving room for winter activity. It rises smoothly toward **×1** in midsummer to avoid abrupt changes at calendar boundaries. The Southern Hemisphere shifts the calendar by six months. Auto skips that winter curve inside **23.5° latitude**, a geographic proxy for the tropics.
+
+The warmer **53.6 °F (12 °C)** cutoff counts only hours meaningfully above the current-flight floor. **96 warm hours** is four full days’ worth within a week, so even 24 consecutive warm hours can fill at most a quarter of that part of the warm-spell calculation. The warmth-based lift has a **×0.65** ceiling so even a prolonged thaw cannot raise the winter baseline to the summer peak. The exact floor, date, temperatures and caps are model choices.
+
+[Semi-field and surveillance study (2022), mosquito winter dormancy](https://doi.org/10.1038/s42003-022-04276-x) · [Jonason et al. (2014), effects of time of year](https://doi.org/10.1371/journal.pone.0092453)
+
+</details>
+
+<details>
+<summary>Persistence and recent warmth</summary>
+
+Laboratory studies found that temperature affects development in two mosquito species. Each mean scales from **41 °F (5 °C)**, representing extended cold, to **68 °F (20 °C)**, representing sustained warmth. The model gives the 7-day mean **60%** so it responds to a recent sustained shift and the overlapping 14-day mean **40%** so it retains earlier conditions through a brief thaw. The **×0.25** floor means cold history alone cannot drive this factor to zero. The endpoints, windows, weights, and floor are model choices.
+
+[Rueda et al. (1990), temperature and mosquito development](https://academic.oup.com/jme/article-abstract/27/5/892/1024884)
+
+</details>
+
+<details>
+<summary>Recent freeze</summary>
+
+**32 °F (0 °C)** is the freezing point of water and serves as a simple local weather signal. The initial **×0.55** imposes a substantial but partial discount, leaving room for cold-tolerant insects. It fades to **×1** over seven days, matching the freeze lookback so the effect ends gradually. Cold effects depend on duration, species, and life stage. In one experiment, some *Aedes* eggs survived below freezing and developed into adults. The discount and recovery time are model choices.
+
+[Cold-exposure experiment (2020), survival of mosquito eggs](https://pmc.ncbi.nlm.nih.gov/articles/PMC7140351/)
+
+</details>
+
+<details>
+<summary>Wind</summary>
+
+One field study found fewer moths in bait traps on windy nights, with no detectable wind effect on its light-trap catches. The **1.5 m/s** lower bound leaves light breezes undiscounted. Between there and **8 m/s** (roughly 3–18 mph), the factor falls from **×1 to ×0.70**. The cap limits the effect of wind measured at the sensor, since insects can still fly near a sheltered light. The bounds and cap are model choices.
+
+[Yela and Holyoak (1997), wind and moth catches](https://doi.org/10.1093/ee/26.6.1283)
+
+</details>
+
+<details>
+<summary>Humidity</summary>
+
+Moth light-trap studies have found associations in different directions. The model uses **40%** and **90% relative humidity** as dry and very humid reference conditions and assigns humid air a small upward adjustment. Capping it at **±5%** keeps the effect small given the conflicting findings. The direction, endpoints, and cap are model choices. An unavailable humidity reading gives **×1**.
+
+[Jonason et al. (2014), humidity results and comparison with earlier work](https://doi.org/10.1371/journal.pone.0092453)
+
+</details>
+
+<details>
+<summary>Current rain</summary>
+
+One field study reported fewer catches on rainy days for 11 of the 20 moth species examined in detail. Lab experiments also showed mosquitoes surviving collisions with raindrops. The **×0.85** multiplier makes current rain a modest influence, leaving the score mostly governed by the other factors. The exact 15% discount is a model choice, with no adjustment for accumulated rain or its later effects.
+
+[Holyoak et al. (1997), rainfall and moth catches](https://www.des.ucdavis.edu/faculty/holyoak/MHpubs/Holyoak_et_al_Ent_Exp_Appl_1997.pdf) · [Dickerson et al. (2012), mosquitoes and raindrop collisions](https://pmc.ncbi.nlm.nih.gov/articles/PMC3382494/)
+
+</details>
+
+<details>
+<summary>Sensitivity</summary>
+
+This setting expresses how cautious you want the lighting decision to be. **×1** uses the calculated score. **×1.2** adds 20% before the score cap, so the light is less likely to turn on. It is a preference, with no biological threshold associated with it.
+
+[Insect Activity score formula](#formula)
+
+</details>
 
 ## Formula
 

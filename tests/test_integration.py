@@ -5,7 +5,7 @@ from types import MappingProxyType
 from unittest.mock import AsyncMock
 
 import pytest
-from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.config_entries import ConfigEntry, ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import CoreState
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry
@@ -18,10 +18,10 @@ from custom_components.insect_activity.coordinator import InsectCoordinator
 from custom_components.insect_activity.model import DAY, TemperatureHistory
 
 
-def make_entry(data=None, options=None, entry_id=None):
+def make_entry(data=None, options=None, entry_id=None, disabled_by=None):
     return ConfigEntry(
         domain=DOMAIN, title="Insect Activity", version=1, minor_version=1,
-        source="user", unique_id=DOMAIN, entry_id=entry_id,
+        source="user", unique_id=DOMAIN, entry_id=entry_id, disabled_by=disabled_by,
         data=data or {"temperature_entity": "sensor.outdoor", "light_entity": "light.test_porch"},
         options={**DEFAULTS, "minimum_on_minutes": 0, **(options or {})},
         discovery_keys=MappingProxyType({}), subentries_data=[],
@@ -58,7 +58,7 @@ async def test_real_setup_flow_platforms_and_initial_monitoring(env):
     assert entry.state is ConfigEntryState.LOADED
     registry = entity_registry.async_get(env.hass)
     entities = [v for v in registry.entities.values() if v.config_entry_id == entry.entry_id]
-    assert len(entities) == 16  # 10 sensors, 3 binary sensors, 1 switch, 2 buttons
+    assert len(entities) == 14  # 10 sensors, 3 binary sensors, 1 switch
     dusk = env.hass.states.get("sensor.insect_activity_dusk_today")
     assert dusk.attributes["device_class"] == "timestamp"
     assert datetime.fromisoformat(dusk.state) == entry.runtime_data.data["dusk_today"]
@@ -245,20 +245,15 @@ async def test_evening_on_exact_cutoff_off_and_no_reon(env):
     await c.async_shutdown()
 
 
-async def test_real_store_reload_observations_and_no_restored_permission(env):
+async def test_real_store_reload_history_and_no_restored_permission(env):
     c = await coordinator(env, options={"minimum_on_minutes": 10})
     c.history = TemperatureHistory([[env.clock.now.timestamp() - 60, 4]])
     await c.async_set_enabled(True)
-    await c.async_observe(True)
-    await c.async_observe(False)
     entry = c.entry
     await c.async_shutdown()
     replacement = InsectCoordinator(env.hass, entry)
     await replacement.async_initialize()
     assert replacement.enabled
-    assert len(replacement.observations) == 2
-    assert replacement.observations[0]["bugs"] is True
-    assert replacement.observations[1]["bugs"] is False
     assert len(replacement.history.samples) >= 1
     assert not replacement.low and not replacement.data["permitted"]
     assert not any(call[1] == "turn_on" for call in env.calls)
@@ -272,7 +267,6 @@ async def test_cold_restart_reads_disk_in_separate_ha_instance(env):
     from homeassistant.helpers import frame
     c = await coordinator(env, options={"minimum_on_minutes": 10})
     await c.async_set_enabled(True)
-    await c.async_observe(True)
     entry_id = c.entry.entry_id
     await c.async_shutdown()
     env.clock.now = datetime(2026, 12, 6, 4, tzinfo=timezone.utc)  # 23:00 EST
@@ -302,7 +296,7 @@ async def test_cold_restart_reads_disk_in_separate_ha_instance(env):
                                                   options={"minimum_on_minutes": 10}))
     try:
         await restored.async_initialize()
-        assert restored.enabled and len(restored.observations) == 1
+        assert restored.enabled
         assert len(restored.history.samples) >= 2
         assert not restored.low and not restored.data["permitted"]
         assert calls == ["turn_off"]
@@ -326,21 +320,24 @@ async def test_restart_enabled_outside_schedule_only_turns_off(env, local_hour):
     await replacement.async_shutdown()
 
 
-async def test_observation_buttons_real_entity_services(env):
+async def test_upgrade_removes_only_the_retired_button_entities(env):
     inputs(env)
-    entry = make_entry()
+    entry = make_entry(disabled_by=ConfigEntryDisabler.USER)
     await env.hass.config_entries.async_add(entry)
-    await env.hass.async_block_till_done()
     registry = entity_registry.async_get(env.hass)
-    buttons = [v.entity_id for v in registry.entities.values()
-               if v.config_entry_id == entry.entry_id and v.domain == "button"]
-    assert len(buttons) == 2
-    for entity_id in sorted(buttons):
-        await env.hass.services.async_call("button", "press", {"entity_id": entity_id}, blocking=True)
+    retired = [registry.async_get_or_create("button", DOMAIN, f"{entry.entry_id}_{key}",
+                                            config_entry=entry)
+               for key in ("bugs_observed", "no_bugs_observed")]
+    unrelated = registry.async_get_or_create("button", "demo", "other_button")
+    assert await env.hass.config_entries.async_set_disabled_by(entry.entry_id, None)
     await env.hass.async_block_till_done()
-    assert {item["bugs"] for item in entry.runtime_data.observations} == {True, False}
-    assert all("timestamp" in item and "factors" in item for item in entry.runtime_data.observations)
-    assert env.calls == []  # Observations do not enable control.
+    assert entry.state is ConfigEntryState.LOADED
+    assert all(registry.async_get(item.entity_id) is None for item in retired)
+    assert not any(v.config_entry_id == entry.entry_id and v.domain == "button"
+                   for v in registry.entities.values())
+    assert registry.async_get(unrelated.entity_id) is not None
+    assert "last_observation" not in env.hass.states.get("sensor.insect_activity_index").attributes
+    assert env.calls == []
 
 
 async def test_weather_reconfigure_resets_history_without_changing_old_light(env):
@@ -350,7 +347,6 @@ async def test_weather_reconfigure_resets_history_without_changing_old_light(env
     await env.hass.async_block_till_done()
     c = entry.runtime_data
     c.history = TemperatureHistory([[env.clock.now.timestamp() - 60, 4]])
-    await c.async_observe(True)
     await c.async_set_enabled(True)
     await env.hass.async_block_till_done()
     env.calls.clear()
@@ -362,7 +358,7 @@ async def test_weather_reconfigure_resets_history_without_changing_old_light(env
     result = await flow.async_step_reconfigure({"temperature_entity": "sensor.other_temperature"})
     await env.hass.async_block_till_done()
     assert result["type"] == "abort" and result["reason"] == "reconfigure_successful"
-    assert not entry.runtime_data.enabled and entry.runtime_data.observations == []
+    assert not entry.runtime_data.enabled
     assert len(entry.runtime_data.history.samples) <= 1
     assert entry.runtime_data.light_targets == ("light.test_porch",)
     assert env.calls == []
@@ -406,19 +402,6 @@ async def test_startup_waits_for_running_state_and_rechecks_cutoff(env):
     await env.hass.async_block_till_done()
     assert all(call[1] == "turn_off" for call in env.calls)
     assert env.hass.states.get("light.test_porch").state == "off"
-    await c.async_shutdown()
-
-
-async def test_observations_are_bounded_and_written_to_disk(env):
-    import json
-    from pathlib import Path
-    c = await coordinator(env)
-    for i in range(103):
-        await c.async_observe(bool(i % 2))
-    stored = json.loads(Path(c.store.path).read_text(encoding="utf-8"))["data"]
-    assert len(stored["observations"]) == 100
-    assert stored["observations"][-1]["bugs"] is False
-    assert stored["samples"] and stored["enabled"] is False
     await c.async_shutdown()
 
 
@@ -524,7 +507,6 @@ async def test_real_options_flow_changes_targets_without_reset_or_implicit_takeo
     original = entry.runtime_data
     anchor = [env.clock.now.timestamp() - 3600, 4]
     original.history = TemperatureHistory([anchor])
-    await original.async_observe(True)
     await original.async_set_enabled(True)
     await env.hass.async_block_till_done()
     assert env.hass.states.get("light.test_porch").state == "on"
@@ -542,7 +524,7 @@ async def test_real_options_flow_changes_targets_without_reset_or_implicit_takeo
     await env.hass.async_block_till_done()
     c = entry.runtime_data
     assert c is not original and c.light_targets == ("switch.path_lights", "light.deck")
-    assert anchor in c.history.samples and len(c.observations) == 1
+    assert anchor in c.history.samples
     assert not c.enabled and env.calls == []
     assert env.hass.states.get("light.test_porch").state == "on"
     assert env.hass.states.get("binary_sensor.insect_activity_lighting_permitted").state == "on"
@@ -611,6 +593,7 @@ async def test_legacy_target_consent_survives_upgrade(env):
     c = InsectCoordinator(env.hass, entry)
     await c.async_initialize()
     assert c.enabled and c.light_targets == ("light.test_porch",)
-    assert anchor in c.history.samples and len(c.observations) == 1
+    assert anchor in c.history.samples
+    assert (await c.store.async_load())["observations"] == [{"bugs": True}]
     assert env.calls[-1][:3] == ("light", "turn_on", "light.test_porch")
     await c.async_shutdown()

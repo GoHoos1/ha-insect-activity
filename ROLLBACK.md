@@ -2,7 +2,7 @@
 
 1. Turn **Automatic lighting** off. This stops future integration control and leaves the selected physical light unchanged.
 2. Use the normal light controls to switch the exterior light off, if needed. Disable any optional YAML automation you installed from `examples/automation.yaml`.
-3. In **Settings → Devices & services**, remove **Insect Activity**. Its remove hook deletes its own history and observation storage. It does not delete Recorder's general entity history or change other integrations.
+3. In **Settings → Devices & services**, remove **Insect Activity**. Its remove hook deletes the integration's own storage. Home Assistant Recorder manages its entity history separately.
 4. Remove only `/config/custom_components/insect_activity`. Do not remove `/config/custom_components` itself. Restart HA.
 5. Remove the optional dashboard cards and test helper/switch if you added them.
 

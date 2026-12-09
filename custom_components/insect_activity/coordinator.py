@@ -33,9 +33,9 @@ class InsectCoordinator(DataUpdateCoordinator):
         self.settings = {**DEFAULTS, **entry.options}
         self.light_targets = configured_targets(entry)
         self.store = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
+        self._storage_extra = {}
         self.history = TemperatureHistory()
         self.enabled = False
-        self.observations = []
         self.low = False
         self.ready_at = None
         self.unsubs = []
@@ -51,12 +51,14 @@ class InsectCoordinator(DataUpdateCoordinator):
         self.last_save = 0.0
 
     def _payload(self):
-        return {"samples": self.history.samples, "enabled": self.enabled,
-                "light_targets": list(self.light_targets),
-                "observations": self.observations[-100:]}
+        return {**self._storage_extra, "samples": self.history.samples, "enabled": self.enabled,
+                "light_targets": list(self.light_targets)}
 
     async def async_initialize(self):
         stored = await self.store.async_load() or {}
+        # Preserve inert data written by earlier versions during normal saves.
+        self._storage_extra = {key: value for key, value in stored.items()
+                               if key not in ("samples", "enabled", "light_targets")}
         self.history = TemperatureHistory(stored.get("samples"))
         # Consent is scoped to the exact set of targets. Legacy single-target
         # installations keep their previous opt-in if the target is unchanged.
@@ -67,7 +69,6 @@ class InsectCoordinator(DataUpdateCoordinator):
             consent_targets = ()
         self.enabled = (stored.get("enabled") is True
                         and set(consent_targets) == set(self.light_targets))
-        self.observations = stored.get("observations", [])[-100:]
         watched = {v for k, v in self.entry.data.items()
                    if k.endswith("_entity") and k != "light_entity" and v}
         watched.update(self.light_targets)
@@ -190,7 +191,6 @@ class InsectCoordinator(DataUpdateCoordinator):
                 "control_status": status, "control_error": self.control_error,
                 "backfill_status": self.backfill_status, "backfilled_minutes": self.backfilled_minutes,
                 "light_targets": list(self.light_targets),
-                "last_observation": self.observations[-1] if self.observations else None,
             })
             if changed and stamp - self.last_save >= 300:
                 await self.store.async_save(self._payload())
@@ -232,19 +232,6 @@ class InsectCoordinator(DataUpdateCoordinator):
             self.enabled = enabled
             # Disabling releases control; it intentionally does not change the physical light.
             await self.store.async_save(self._payload())
-        await self.async_tick()
-
-    async def async_observe(self, bugs):
-        self.observations.append({"timestamp": dt_util.utcnow().isoformat(), "bugs": bugs,
-                                  "index": self.data.get("index"),
-                                  "temperature_c": self.data.get("temperature_c"),
-                                  "coverage14": self.data.get("coverage14"),
-                                  "factors": self.data.get("factors"),
-                                  "humidity": self.data.get("humidity"),
-                                  "wind_mps": self.data.get("wind_mps"),
-                                  "raining": self.data.get("raining")})
-        self.observations = self.observations[-100:]
-        await self.store.async_save(self._payload())
         await self.async_tick()
 
     async def _async_stop(self, _event):
